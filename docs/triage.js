@@ -1,0 +1,263 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const fileInput = $('report-file');
+  const view = $('report-view');
+  const importStatus = $('import-status');
+  const limit = 15 * 1024 * 1024;
+  const pageSize = 25;
+  const ranks = ['P0', 'P1', 'P2', 'P3', 'P4', 'Unassessed'];
+  const priority = value => ranks.includes(value) ? value : 'Unassessed';
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const strings = values => Array.isArray(values) ? values.filter(value => typeof value === 'string') : [];
+  const text = value => typeof value === 'string' ? value : '';
+  const element = (tag, value) => {
+    const result = document.createElement(tag);
+    if (value !== undefined) result.textContent = value;
+    return result;
+  };
+  let report = null;
+  let visible = [];
+  let shown = 0;
+  let importId = 0;
+
+  function parseReport(raw) {
+    const data = JSON.parse(raw);
+    if (!record(data) || data.engine !== 'AegisSec Vulnerability Intelligence'
+        || data.schema_version !== '1.0' || !Array.isArray(data.findings)
+        || !Array.isArray(data.fix_plan)
+        || !Number.isInteger(data.finding_count) || data.finding_count !== data.findings.length) {
+      throw new Error('Choose an AegisSec v1.0 vulnerability report generated with --format json.');
+    }
+    const findings = new Map();
+    const items = new Map();
+    for (const row of data.fix_plan) {
+      if (!record(row) || !Number.isInteger(row.step) || row.step < 1 || items.has(row.step)
+          || !text(row.component) || !text(row.current_version)
+          || !text(row.action) || !Array.isArray(row.clears) || !Array.isArray(row.unresolved)
+          || !Array.isArray(row.known_exploited)) {
+        throw new Error('The fix plan is incomplete or malformed. Regenerate the report.');
+      }
+      items.set(row.step, row);
+    }
+    for (const f of data.findings) {
+      const step = f?.remediation?.plan_step;
+      const action = items.get(step);
+      if (!record(f) || !text(f.id) || !action || f.component?.name !== action.component
+          || String(f.component?.version) !== action.current_version
+          || text(f.component?.path) !== text(action.path)) {
+        throw new Error('A finding could not be matched to its fix-plan action. Regenerate the report.');
+      }
+      if (!findings.has(step)) findings.set(step, []);
+      findings.get(step).push(f);
+    }
+    for (const row of items.values()) {
+      const evidence = findings.get(row.step) || [];
+      const fixable = evidence.filter(f => text(f.remediation.recommended_version)).map(f => f.id).sort();
+      const unresolved = evidence.filter(f => !text(f.remediation.recommended_version)).map(f => f.id).sort();
+      const exploited = evidence.filter(f => f.intelligence?.cisa_kev === true).map(f => f.id).sort();
+      const matches = (expected, supplied) => JSON.stringify(expected) === JSON.stringify([...supplied].sort());
+      if (!evidence.length || row.finding_count !== evidence.length
+          || !matches(fixable, row.clears) || !matches(unresolved, row.unresolved)
+          || !matches(exploited, row.known_exploited)) {
+        throw new Error('The fix plan and its evidence disagree. Regenerate the report before using it.');
+      }
+    }
+    return { data, findings, actions: [...items.values()].sort((a, b) => a.step - b.step) };
+  }
+
+  function appendList(container, entries) {
+    container.replaceChildren();
+    for (const entry of entries) container.append(element('li', entry));
+  }
+
+  function resetFilters() {
+    $('triage-query').value = '';
+    $('triage-priority').value = '';
+    $('triage-kev').checked = false;
+    $('triage-unresolved').checked = false;
+  }
+
+  function showReport() {
+    const { data, actions } = report;
+    $('report-date').textContent = 'Scan time: ' + (text(data.generated_at) || 'Not recorded');
+    const warnings = strings(data.warnings);
+    const warningsPanel = $('scan-warnings');
+    warningsPanel.hidden = !warnings.length;
+    warningsPanel.open = Boolean(warnings.length);
+    appendList(warningsPanel.querySelector('ul'), warnings);
+    const baseline = record(data.baseline) ? data.baseline : null;
+    const baselinePanel = $('scan-baseline');
+    baselinePanel.hidden = !baseline;
+    baselinePanel.open = false;
+    if (baseline) {
+      const count = value => Number.isInteger(value) && value >= 0 ? String(value) : 'unknown';
+      baselinePanel.querySelector('p').textContent = count(baseline.new_count) + ' new; '
+        + count(baseline.resolved_count) + ' no longer seen. Confirm scan coverage before closing a ticket.';
+      appendList(baselinePanel.querySelector('ul'), (Array.isArray(baseline.resolved) ? baseline.resolved : [])
+        .filter(record).map(item => [item.component, item.previous_version, item.id].map(text).filter(Boolean).join(' · ')));
+    } else {
+      baselinePanel.querySelector('p').textContent = '';
+      baselinePanel.querySelector('ul').replaceChildren();
+    }
+    const counts = [
+      data.findings.length + ' findings',
+      actions.length + ' fix-plan actions',
+      data.findings.filter(f => f.intelligence?.cisa_kev === true).length + ' known-exploited findings',
+      actions.reduce((sum, row) => sum + row.unresolved.length, 0) + ' findings without a fix'
+    ];
+    $('summary-counts').replaceChildren(...counts.map(label => element('span', label)));
+    resetFilters();
+    view.hidden = false;
+    refresh();
+  }
+
+  function describeFinding(finding) {
+    const assessment = finding.assessment;
+    const parts = [finding.id, priority(assessment?.priority)];
+    if (Number.isFinite(assessment?.score)) parts.push('Score: ' + assessment.score);
+    if (text(assessment?.confidence)) parts.push('Confidence: ' + assessment.confidence);
+    if (finding.status === 'new' || finding.status === 'existing') parts.push(finding.status);
+    const reasons = strings(assessment?.reasons);
+    return parts.join(' · ') + (reasons.length ? ' — ' + reasons.join('; ') : '');
+  }
+
+  function card(row) {
+    const li = element('li');
+    const details = element('details');
+    const badges = [priority(row.highest_priority), row.component, row.current_version];
+    if (row.known_exploited.length) badges.push('Known exploited');
+    if (row.unresolved.length) badges.push(row.unresolved.length + ' without a fix');
+    details.append(element('summary', badges.join(' · ')), element('p', row.action));
+    const meta = element('dl');
+    const fields = [
+      ['Target', text(row.upgrade_to) || 'No published upgrade'],
+      ['Owner', text(row.owner) || 'Unassigned'],
+      ['Deadline', text(row.due_by) || 'Not set'],
+      ['Path', text(row.path) || 'Not reported'],
+      ['Expected to clear', row.clears.join(', ') || 'None'],
+      ['Stays open', row.unresolved.join(', ') || 'None']
+    ];
+    for (const [label, value] of fields) meta.append(element('dt', label), element('dd', value));
+    details.append(meta);
+    const notes = strings(row.notes);
+    if (notes.length) details.append(element('p', notes.join(' · ')));
+    details.append(element('h3', 'Why this was prioritised'));
+    const evidence = element('ul');
+    for (const finding of report.findings.get(row.step)) {
+      evidence.append(element('li', describeFinding(finding)));
+    }
+    details.append(evidence);
+    li.append(details);
+    return li;
+  }
+
+  function more() {
+    const next = visible.slice(shown, shown + pageSize);
+    for (const action of next) $('fix-queue').append(card(action));
+    shown += next.length;
+    $('more-actions').hidden = shown >= visible.length;
+    $('queue-status').textContent = report.actions.length === 0
+      ? 'This report contains no findings. Check what the scan covered; this does not certify the project is safe.'
+      : shown + ' shown of ' + visible.length + ' matching actions (' + report.actions.length + ' total).';
+  }
+
+  function refresh() {
+    if (!report) return;
+    const query = $('triage-query').value.trim().toLowerCase();
+    const selected = $('triage-priority').value;
+    visible = report.actions.filter(row =>
+      (!selected || priority(row.highest_priority) === selected)
+      && (!$('triage-kev').checked || row.known_exploited.length)
+      && (!$('triage-unresolved').checked || row.unresolved.length)
+      && (!query || [row.component, row.owner, row.path, ...row.clears, ...row.unresolved]
+        .map(text).join(' ').toLowerCase().includes(query)));
+    $('fix-queue').replaceChildren();
+    $('export-queue').disabled = !visible.length;
+    shown = 0;
+    more();
+  }
+
+  function clearReport() {
+    importId += 1;
+    report = null;
+    visible = [];
+    shown = 0;
+    view.hidden = true;
+    for (const id of ['report-date', 'summary-counts', 'queue-status', 'fix-queue', 'scan-warnings', 'scan-baseline']) {
+      const node = $(id);
+      if (node.tagName === 'DETAILS') {
+        node.hidden = true;
+        const paragraph = node.querySelector('p');
+        if (paragraph) paragraph.textContent = '';
+        node.querySelector('ul').replaceChildren();
+      } else node.replaceChildren();
+    }
+    resetFilters();
+  }
+
+  fileInput.addEventListener('change', async () => {
+    clearReport();
+    const request = importId;
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    importStatus.textContent = 'Opening report in this tab…';
+    try {
+      if (file.size > limit) throw new Error('This report is over 15 MB. Export a smaller scan and try again.');
+      const raw = await file.text();
+      if (request !== importId) return;
+      report = parseReport(raw);
+      showReport();
+      importStatus.textContent = 'Opened ' + file.name + '.';
+    } catch (error) {
+      if (request !== importId) return;
+      clearReport();
+      importStatus.textContent = error instanceof SyntaxError ? 'This file is not valid JSON.' : error.message;
+    }
+  });
+
+  $('clear-report').addEventListener('click', () => {
+    clearReport();
+    importStatus.textContent = 'Report cleared.';
+    fileInput.focus();
+  });
+  for (const id of ['triage-query', 'triage-priority', 'triage-kev', 'triage-unresolved']) {
+    $(id).addEventListener(id === 'triage-query' ? 'input' : 'change', refresh);
+  }
+  $('more-actions').addEventListener('click', more);
+
+  // Render report-supplied text literally, including in Markdown exports.
+  const md = value => String(value).replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[\\`*_{}\[\]()<>#!|~]/g, '\\$&');
+  $('export-queue').addEventListener('click', () => {
+    if (!report || !visible.length) return;
+    const lines = ['# AegisSec dependency fix queue', '',
+      'Scan time: ' + md(text(report.data.generated_at) || 'Unknown'),
+      'Filtered actions: ' + visible.length + ' of ' + report.actions.length,
+      'Review proposed upgrades before applying them. The report does not perform any fixes.', ''];
+    for (const warning of strings(report.data.warnings)) lines.push('- Scan warning: ' + md(warning));
+    for (const row of visible) {
+      lines.push('', '## ' + md(row.component) + ' (' + priority(row.highest_priority) + ')',
+        '- Action: ' + md(row.action), '- Owner: ' + md(text(row.owner) || 'Unassigned'),
+        '- Deadline: ' + md(text(row.due_by) || 'Not set'),
+        '- Path: ' + md(text(row.path) || 'Not reported'),
+        '- Expected to clear: ' + md(row.clears.join(', ') || 'None'),
+        '- Stays open: ' + md(row.unresolved.join(', ') || 'None'),
+        '- Known exploited: ' + md(row.known_exploited.join(', ') || 'None'),
+        ...strings(row.notes).map(note => '- Note: ' + md(note)),
+        ...report.findings.get(row.step).map(f => '- Evidence: ' + md(describeFinding(f))),
+        '- Verify: review the proposed change, run regression tests and rescan the same scope.');
+    }
+    const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/markdown;charset=utf-8' }));
+    const link = element('a');
+    link.href = url;
+    link.download = 'aegissec-fix-queue.md';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  fileInput.disabled = false;
+})();

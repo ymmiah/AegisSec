@@ -5,6 +5,7 @@ on:
     paths:
       - 'docs/**'
       - 'tests/browser_onboarding.py'
+      - 'tests/browser_triage.py'
       - '.github/workflows/browser-onboarding.yml'
   workflow_dispatch:
 

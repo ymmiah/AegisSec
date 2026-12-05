@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Dependency fix queue | AegisSec AI</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="start.css">
+  <link rel="stylesheet" href="triage.css">
+  <script src="triage.js" defer></script>
+</head>
+<body class="onboarding">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="onboard-header">
+    <nav class="shell onboard-nav" aria-label="Workspace navigation">
+      <a class="brand" href="index.html"><img src="assets/brand/icon-64.png" alt="" width="36" height="36"><span>AegisSec <b>AI</b></span></a>
+      <a href="start.html">Try a guided example</a>
+    </nav>
+  </header>
+  <main class="shell onboard-main" id="main">
+    <div class="onboard-intro">
+      <p class="kicker">Defensive workspace</p>
+      <h1>Know what to patch first.</h1>
+      <p>Open an AegisSec dependency scan report to see what needs an upgrade, what still has no fix, and why each item was prioritised.</p>
+      <p class="demo-notice"><strong>Your report stays in this browser tab.</strong> No upload, account or API key. The browser does not scan or change your systems.</p>
+    </div>
+    <noscript><p>Enable JavaScript to review a report locally, or <a href="https://github.com/ymmiah/AegisSec/blob/main/docs/vulnerability-intelligence.md">generate a Markdown fix plan from the CLI</a>.</p></noscript>
+    <section class="workspace-panel triage-import">
+      <h2>1. Open a scan report</h2>
+      <label for="report-file">AegisSec vulnerability report (.json, up to 15 MB)</label>
+      <input type="file" id="report-file" accept=".json,application/json" disabled>
+      <p id="import-status" role="status"></p>
+      <details>
+        <summary>How do I get this file?</summary>
+        <p>In GitHub Actions, download the <code>aegissec-report</code> artifact and open <code>aegissec-latest.json</code> from it. If you have a software inventory (a CycloneDX or SPDX JSON SBOM), open a terminal in your AegisSec checkout and run:</p>
+        <pre><code>python scripts/vuln_intel.py scan sbom.cdx.json --context templates/vulnerability-context.yaml --format json --output aegissec-vulns.json</code></pre>
+        <p>Replace <code>sbom.cdx.json</code> with your inventory path. Configure the context file with the asset owner, exposure and importance. The CLI uses public advisory sources; the browser only opens its finished report. A raw SBOM or raw OSV export is not a finished AegisSec report.</p>
+        <p><a href="https://github.com/ymmiah/AegisSec/blob/main/docs/vulnerability-intelligence.md">Scan a repository, package or inventory</a></p>
+      </details>
+    </section>
+    <section class="workspace-panel triage-results" id="report-view" aria-labelledby="queue-title" hidden>
+      <h2 id="queue-title">2. Review and export the fix queue</h2>
+      <p id="report-date"></p>
+      <div id="summary-counts" class="summary-counts"></div>
+      <details id="scan-warnings" hidden><summary>Scan warnings: check coverage before making decisions</summary><ul></ul></details>
+      <details id="scan-baseline" hidden><summary>Baseline comparison</summary><p></p><ul></ul></details>
+      <div class="triage-controls">
+        <label>Find package, advisory, owner or path <input id="triage-query" type="search"></label>
+        <label>Priority <select id="triage-priority" aria-label="Priority">
+          <option value="">All priorities</option><option>P0</option><option>P1</option><option>P2</option><option>P3</option><option>P4</option><option>Unassessed</option>
+        </select></label>
+        <label><input type="checkbox" id="triage-kev"> Known exploited only</label>
+        <label><input type="checkbox" id="triage-unresolved"> Findings with no published fix</label>
+      </div>
+      <p id="queue-status" role="status"></p>
+      <div class="triage-actions">
+        <button type="button" id="export-queue" class="button">Download filtered fix queue</button>
+        <button type="button" id="clear-report" class="button button-ghost">Clear report</button>
+      </div>
+      <p class="workspace-muted">Exports may include internal paths and owner names. Review before sharing.</p>
+      <ol id="fix-queue" class="fix-queue"></ol>
+      <button type="button" class="button button-ghost" id="more-actions" hidden>Show more actions</button>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,23 @@
+.triage-import, .triage-results { margin-top: 1rem; }
+.triage-import label, .triage-controls label { display: block; border: 0; min-height: 0; padding: .2rem 0; cursor: default; }
+.triage-import input, .triage-controls input:not([type="checkbox"]), .triage-controls select {
+  display: block; width: 100%; height: auto; min-height: 44px; color: #e9eff8; background: #07111f;
+  border: 1px solid #506585; border-radius: .45rem; padding: .35rem .55rem; font: inherit;
+}
+.triage-import input { max-width: 34rem; }
+.triage-import input::file-selector-button { padding: .4rem .6rem; margin-inline-end: .6rem; }
+.triage-import pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.triage-import summary, .triage-results summary { cursor: pointer; min-height: 44px; align-content: center; }
+.triage-controls { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .4rem 1rem; }
+.triage-controls input[type="checkbox"] { vertical-align: middle; margin-inline: 0 .4rem; }
+.summary-counts, .triage-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .8rem; }
+.summary-counts span { border: 1px solid #506585; border-radius: .5rem; padding: .3rem .65rem; }
+.fix-queue { display: grid; gap: .8rem; padding-left: 1.4rem; }
+.fix-queue li { padding: 0 .65rem; overflow-wrap: anywhere; }
+.fix-queue > li { border: 1px solid #324760; border-radius: .5rem; }
+.fix-queue summary { font-weight: 700; }
+.fix-queue h3 { font-size: 1rem; }
+.fix-queue dl { display: grid; grid-template-columns: minmax(6.5rem, auto) minmax(0, 1fr); gap: .2rem .75rem; }
+.fix-queue dt { font-weight: 700; }
+.fix-queue dd { margin: 0; }
+@media (max-width: 560px) { .triage-controls { grid-template-columns: minmax(0, 1fr); } }

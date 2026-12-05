@@ -5,6 +5,8 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from browser_triage import exercise as exercise_triage
+
 
 def exercise(browser, base_url):
     for width in (320, 390, 768, 1440):
@@ -63,4 +65,5 @@ if __name__ == "__main__":
             launch["executable_path"] = os.environ["BROWSER_EXECUTABLE"]
         with getattr(playwright, engine).launch(**launch) as browser:
             exercise(browser, url)
-    print(f"{engine}: four responsive sizes, three walkthroughs, export, keyboard and no-JS fallback passed")
+            exercise_triage(browser, url)
+    print(f"{engine}: guided walkthrough and dependency queue browser tests passed")
