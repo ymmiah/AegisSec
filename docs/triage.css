@@ -21,3 +21,14 @@
 .fix-queue dt { font-weight: 700; }
 .fix-queue dd { margin: 0; }
 @media (max-width: 560px) { .triage-controls { grid-template-columns: minmax(0, 1fr); } }
+
+.compare-panel { margin-block: .9rem 1.15rem; padding: .7rem 1rem; border: 1px solid #506585; border-radius: .65rem; overflow-wrap: anywhere; }
+.compare-panel > summary { font-weight: 700; }
+.compare-panel label { display: block; min-height: 0; padding: .3rem 0; border: 0; cursor: default; }
+.compare-panel input[type="file"], .compare-panel select {
+  width: min(100%, 32rem); height: auto; min-height: 44px; color: #e9eff8; background: #07111f;
+  border: 1px solid #506585; border-radius: .45rem; padding: .35rem .55rem; font: inherit;
+}
+.compare-panel input[type="checkbox"] { vertical-align: middle; }
+.compare-panel .button { margin: .35rem .25rem .25rem 0; }
+.compare-panel li { overflow-wrap: anywhere; }

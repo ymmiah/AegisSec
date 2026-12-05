@@ -43,6 +43,13 @@ def exercise(browser, base_url):
         finding("CVE-SAMPLE-03", "internal-library", "3.0", "internal.lock", fix="3.1"),
     ])
     compare_baseline(report, scan([finding("CVE-SAMPLE-OLD", "old-package", "1.0", "old.lock")]))
+    previous = scan([
+        finding("CVE-SAMPLE-01", "public-package", "0.9", "public.lock", fix="2.0", exploited=True),
+        finding("CVE-SAMPLE-02", "public-package", "1.0", "other.lock"),
+        finding("CVE-SAMPLE-OLD", "old-package", "1.0", "old.lock"),
+    ])
+    previous.update(generated_at="2026-12-04T10:00:00+00:00", component_count=12)
+    report["component_count"] = 10
     for width in (320, 1440):
         page = browser.new_page(viewport={"width": width, "height": 900}, accept_downloads=True)
         page.set_default_timeout(10000)
@@ -85,6 +92,49 @@ def exercise(browser, base_url):
         assert "CVE-SAMPLE-02" in exported and "CVE-SAMPLE-03" not in exported
         assert "Publicly reachable" in exported
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+
+        page.locator("#compare-panel summary").click()
+        old_file = page.locator("#compare-file")
+        compare_status = page.locator("#compare-status")
+        compare_results = page.locator("#compare-results")
+        scope = page.get_by_label("Both reports cover", exact=False)
+
+        def select_earlier(data):
+            old_file.set_input_files({
+                "name": "earlier.json", "mimeType": "application/json",
+                "buffer": json.dumps(data).encode(),
+            })
+
+        select_earlier(report)
+        expect(compare_status).to_contain_text("must have an earlier")
+        expect(scope).to_be_disabled()
+        select_earlier(previous)
+        expect(compare_status).to_contain_text("Opened earlier.json")
+        expect(compare_results).to_be_hidden()
+        scope.check()
+        expect(page.locator("#compare-counts")).to_contain_text("2 · New in latest scan")
+        expect(page.locator("#compare-counts")).to_contain_text("1 · Still present")
+        expect(page.locator("#compare-counts")).to_contain_text("2 · Not seen")
+        expect(page.locator("#compare-warnings")).to_contain_text("Components scanned changed: 12")
+        expect(page.locator("#compare-list")).to_contain_text("public.lock")
+        category = page.get_by_label("Show findings")
+        category.select_option("kept")
+        expect(page.locator("#compare-list")).to_contain_text("Earlier: 0.9 (P1) · Latest: 1.0 (P1)")
+        category.select_option("missing")
+        expect(page.locator("#compare-list")).to_contain_text("other.lock")
+        with page.expect_download() as change_download:
+            page.get_by_role("button", name="Download comparison").click()
+        changes = Path(change_download.value.path()).read_text(encoding="utf-8")
+        assert "Not seen is not proof of remediation" in changes
+        assert "CVE-SAMPLE-OLD" in changes and "CVE-SAMPLE-03" in changes
+        assert "Components scanned changed: 12" in changes
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        scope.uncheck()
+        expect(compare_results).to_be_hidden()
+        select(report)
+        expect(status).to_have_text("Opened ci-report.json.")
+        expect(scope).to_be_disabled()
+        expect(compare_status).to_be_empty()
 
         broken = {**report, "fix_plan": []}
         select(broken)
