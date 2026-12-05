@@ -48,13 +48,13 @@
 
     <details class="workspace-panel advanced" id="setup">
       <summary>Advanced: set up AegisSec for your own work</summary>
-      <p>Use a computer with Git and Python 3.11 or newer. On Windows use PowerShell; on macOS or Linux use Terminal. On phones and tablets, use the walkthrough above rather than these desktop commands.</p>
+      <p>Use a computer with Git and Python 3.11–3.13. On Windows use PowerShell; on macOS or Linux use Terminal. On phones and tablets, use the walkthrough above rather than these desktop commands.</p>
       <div class="setup-grid">
         <section>
           <h3>Windows • PowerShell</h3>
           <pre><code>git clone https://github.com/ymmiah/AegisSec.git
 cd AegisSec
-py -3 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe scripts/aegissec.py validate</code></pre>
         </section>
@@ -67,7 +67,7 @@ python3 -m venv .venv
 .venv/bin/python scripts/aegissec.py validate</code></pre>
         </section>
       </div>
-      <p>Run one line at a time. The last command checks the installation. If Git or Python is not recognised, install it and reopen your terminal. If your Windows Python installation has no <code>py</code> launcher, use <code>python -m venv .venv</code> instead.</p>
+      <p>Run one line at a time. The last command checks the installation. If Git or Python is not recognised, install it and reopen your terminal. On Windows, if <code>python</code> is unavailable but the Python launcher is installed, try <code>py -3.12 -m venv .venv</code> with Python 3.12 installed.</p>
       <p><a href="https://github.com/ymmiah/AegisSec/blob/main/docs/runtime-harness.md">Configure the runtime and model provider</a> · <a href="https://github.com/ymmiah/AegisSec/blob/main/docs/problem-registry.md">Read the workflow guide</a></p>
       <p>The website does not connect to your repositories, store credentials or run the local tools. Use only assets and data you are authorised to review.</p>
     </details>
