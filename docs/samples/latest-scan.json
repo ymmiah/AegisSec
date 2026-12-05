@@ -1,0 +1,143 @@
+{
+  "schema_version": "1.0",
+  "engine": "AegisSec Vulnerability Intelligence",
+  "generated_at": "2026-11-28T10:00:00Z",
+  "component_count": 12,
+  "finding_count": 2,
+  "warnings": [
+    "Fictional example only. No project was scanned."
+  ],
+  "findings": [
+    {
+      "id": "SAMPLE-01",
+      "component": {
+        "name": "demo-web-widget",
+        "ecosystem": "npm",
+        "version": "1.5",
+        "path": "web/package-lock.json"
+      },
+      "assessment": {
+        "priority": "P1",
+        "score": 90,
+        "confidence": "illustrative",
+        "reasons": [
+          "Simulated public exposure and known exploitation"
+        ]
+      },
+      "intelligence": {
+        "cisa_kev": true
+      },
+      "remediation": {
+        "recommended_version": "2.0",
+        "owner": "Sample application team",
+        "sla_days": 7,
+        "due_by": "2026-12-05",
+        "plan_step": 1,
+        "plan_upgrade_to": "2.0"
+      }
+    },
+    {
+      "id": "SAMPLE-03",
+      "component": {
+        "name": "demo-image-plugin",
+        "ecosystem": "npm",
+        "version": "0.8",
+        "path": "web/package-lock.json"
+      },
+      "assessment": {
+        "priority": "P3",
+        "score": 46,
+        "confidence": "illustrative",
+        "reasons": [
+          "Simulated internal dependency"
+        ]
+      },
+      "intelligence": {
+        "cisa_kev": false
+      },
+      "remediation": {
+        "recommended_version": null,
+        "owner": "Sample application team",
+        "sla_days": 90,
+        "due_by": "2027-02-26",
+        "plan_step": 2,
+        "plan_upgrade_to": null
+      }
+    }
+  ],
+  "fix_plan": [
+    {
+      "component": "demo-web-widget",
+      "ecosystem": "npm",
+      "path": "web/package-lock.json",
+      "current_version": "1.5",
+      "upgrade_to": "2.0",
+      "major_upgrade": true,
+      "action": "Upgrade demo-web-widget from 1.5 to 2.0 or later",
+      "notes": [
+        "Major-version change: review the changelog and run regression tests before release",
+        "Includes known exploited vulnerabilities (CISA KEV)"
+      ],
+      "highest_priority": "P1",
+      "max_score": 90,
+      "due_by": "2026-12-05",
+      "owner": "Sample application team",
+      "clears": [
+        "SAMPLE-01"
+      ],
+      "clears_count": 1,
+      "unresolved": [],
+      "known_exploited": [
+        "SAMPLE-01"
+      ],
+      "finding_count": 1,
+      "step": 1
+    },
+    {
+      "component": "demo-image-plugin",
+      "ecosystem": "npm",
+      "path": "web/package-lock.json",
+      "current_version": "0.8",
+      "upgrade_to": null,
+      "major_upgrade": false,
+      "action": "No fixed version of demo-image-plugin 0.8 is published yet; apply vendor mitigations and monitor",
+      "notes": [],
+      "highest_priority": "P3",
+      "max_score": 46,
+      "due_by": "2027-02-26",
+      "owner": "Sample application team",
+      "clears": [],
+      "clears_count": 0,
+      "unresolved": [
+        "SAMPLE-03"
+      ],
+      "known_exploited": [],
+      "finding_count": 1,
+      "step": 2
+    }
+  ],
+  "remediation_sla_days": {
+    "P0": 2,
+    "P1": 7,
+    "P2": 30,
+    "P3": 90,
+    "P4": 180
+  },
+  "summary": {
+    "components_affected": 2,
+    "actions": 2,
+    "findings": 2,
+    "by_priority": {
+      "P0": 0,
+      "P1": 1,
+      "P2": 0,
+      "P3": 1,
+      "P4": 0
+    },
+    "unassessed": 0,
+    "known_exploited": 1,
+    "fixable": 1,
+    "no_fix_available": 1,
+    "next_due": "2026-12-05"
+  }
+}

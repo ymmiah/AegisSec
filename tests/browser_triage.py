@@ -1,0 +1,149 @@
+"""Browser checks for the dependency queue using the real Python report builder."""
+import json
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from aegissec_vuln.actions import apply_actions
+from aegissec_vuln.actions import compare_baseline
+
+
+def scan(findings):
+    return apply_actions({
+        "engine": "AegisSec Vulnerability Intelligence",
+        "schema_version": "1.0",
+        "generated_at": "2026-12-05T10:00:00+00:00",
+        "finding_count": len(findings),
+        "warnings": ["One optional intelligence source did not respond."],
+        "findings": findings,
+    }, owner="Platform")
+
+
+def finding(id_, package, version, path, *, fix=None, exploited=False):
+    return {
+        "id": id_,
+        "component": {"name": package, "version": version, "path": path},
+        "assessment": {
+            "priority": "P1" if exploited else "P3",
+            "score": 85 if exploited else 30,
+            "confidence": "high",
+            "reasons": ["Publicly reachable"] if exploited else ["Not internet-facing"],
+        },
+        "intelligence": {"cisa_kev": exploited},
+        "remediation": {"recommended_version": fix},
+    }
+
+
+def exercise(browser, base_url):
+    report = scan([
+        finding("CVE-SAMPLE-01", "public-package", "1.0", "public.lock", fix="2.0", exploited=True),
+        finding("CVE-SAMPLE-02", "public-package", "1.0", "public.lock"),
+        finding("CVE-SAMPLE-03", "internal-library", "3.0", "internal.lock", fix="3.1"),
+    ])
+    compare_baseline(report, scan([finding("CVE-SAMPLE-OLD", "old-package", "1.0", "old.lock")]))
+    previous = scan([
+        finding("CVE-SAMPLE-01", "public-package", "0.9", "public.lock", fix="2.0", exploited=True),
+        finding("CVE-SAMPLE-02", "public-package", "1.0", "other.lock"),
+        finding("CVE-SAMPLE-OLD", "old-package", "1.0", "old.lock"),
+    ])
+    previous.update(generated_at="2026-12-04T10:00:00+00:00", component_count=12)
+    report["component_count"] = 10
+    for width in (320, 1440):
+        page = browser.new_page(viewport={"width": width, "height": 900}, accept_downloads=True)
+        page.set_default_timeout(10000)
+        page.goto(base_url.rstrip("/") + "/index.html")
+        page.get_by_role("link", name="Open a scan report").click()
+        expect(page.get_by_role("heading", name="Know what to patch first.")).to_be_visible()
+        outbound = []
+        page.on("request", lambda req: outbound.append(req.url))
+        file_input = page.locator("#report-file")
+        status = page.locator("#import-status")
+
+        def select(data):
+            file_input.set_input_files({
+                "name": "ci-report.json", "mimeType": "application/json",
+                "buffer": json.dumps(data).encode(),
+            })
+
+        select({"bomFormat": "CycloneDX"})
+        expect(status).to_contain_text("Choose an AegisSec")
+        expect(page.locator("#report-view")).to_be_hidden()
+        select(report)
+        expect(status).to_have_text("Opened ci-report.json.")
+        expect(page.locator("#summary-counts")).to_contain_text("3 findings")
+        expect(page.locator("#scan-warnings")).to_contain_text("optional intelligence")
+        page.locator("#scan-baseline summary").click()
+        expect(page.locator("#scan-baseline")).to_contain_text("CVE-SAMPLE-OLD")
+        page.get_by_label("Known exploited only").check()
+        expect(page.locator("#fix-queue > li")).to_have_count(1)
+        page.locator("#fix-queue summary").click()
+        expect(page.get_by_text("Why this was prioritised")).to_be_visible()
+        expect(page.get_by_text("Publicly reachable", exact=False)).to_be_visible()
+        expect(page.get_by_text("CVE-SAMPLE-02", exact=True)).to_be_visible()
+        page.get_by_label("Priority", exact=True).select_option("P4")
+        expect(page.get_by_role("button", name="Download filtered fix queue")).to_be_disabled()
+        page.get_by_label("Priority", exact=True).select_option("P1")
+        with page.expect_download() as download:
+            page.get_by_role("button", name="Download filtered fix queue").click()
+        exported = Path(download.value.path()).read_text(encoding="utf-8")
+        assert "public-package" in exported
+        assert "CVE-SAMPLE-02" in exported and "CVE-SAMPLE-03" not in exported
+        assert "Publicly reachable" in exported
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+
+        page.locator("#compare-panel summary").click()
+        old_file = page.locator("#compare-file")
+        compare_status = page.locator("#compare-status")
+        compare_results = page.locator("#compare-results")
+        scope = page.get_by_label("Both reports cover", exact=False)
+
+        def select_earlier(data):
+            old_file.set_input_files({
+                "name": "earlier.json", "mimeType": "application/json",
+                "buffer": json.dumps(data).encode(),
+            })
+
+        select_earlier(report)
+        expect(compare_status).to_contain_text("must have an earlier")
+        expect(scope).to_be_disabled()
+        select_earlier(previous)
+        expect(compare_status).to_contain_text("Opened earlier.json")
+        expect(compare_results).to_be_hidden()
+        scope.check()
+        expect(page.locator("#compare-counts")).to_contain_text("2 · New in latest scan")
+        expect(page.locator("#compare-counts")).to_contain_text("1 · Still present")
+        expect(page.locator("#compare-counts")).to_contain_text("2 · Not seen")
+        expect(page.locator("#compare-warnings")).to_contain_text("Components scanned changed: 12")
+        expect(page.locator("#compare-list")).to_contain_text("public.lock")
+        category = page.get_by_label("Show findings")
+        category.select_option("kept")
+        expect(page.locator("#compare-list")).to_contain_text("Earlier: 0.9 (P1) · Latest: 1.0 (P1)")
+        category.select_option("missing")
+        expect(page.locator("#compare-list")).to_contain_text("other.lock")
+        with page.expect_download() as change_download:
+            page.get_by_role("button", name="Download comparison").click()
+        changes = Path(change_download.value.path()).read_text(encoding="utf-8")
+        assert "Not seen is not proof of remediation" in changes
+        assert "CVE-SAMPLE-OLD" in changes and "CVE-SAMPLE-03" in changes
+        assert "Components scanned changed: 12" in changes
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        scope.uncheck()
+        expect(compare_results).to_be_hidden()
+        select(report)
+        expect(status).to_have_text("Opened ci-report.json.")
+        expect(scope).to_be_disabled()
+        expect(compare_status).to_be_empty()
+
+        broken = {**report, "fix_plan": []}
+        select(broken)
+        expect(status).to_contain_text("could not be matched")
+        expect(page.locator("#report-view")).to_be_hidden()
+        select(scan([]))
+        expect(page.locator("#queue-status")).to_contain_text("does not certify")
+        page.get_by_role("button", name="Clear report").click()
+        expect(status).to_have_text("Report cleared.")
+        expect(file_input).to_be_focused()
+        assert not [url for url in outbound if url.startswith(("http:", "https:"))], outbound
+        page.close()

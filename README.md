@@ -20,6 +20,17 @@
 
 ## What it is
 
+**Start with a real job: decide what to patch first.** Scan an authorised repository
+or dependency inventory with the CLI, or download the AegisSec JSON from your CI.
+Then [open the report in the browser fix queue](https://ymmiah.github.io/AegisSec/triage.html).
+Filter by priority, known exploitation or findings without a published fix;
+review the underlying evidence and export a work list. The file stays in the
+tab. The browser does not run scans, verify exploitation or apply changes.
+
+Other defensive workflows (PR and code reviews, incident triage, cloud reviews,
+and AI-agent assessments) are available through the playbooks and local,
+read-only harness. They are not live browser integrations.
+
 **AegisSec AI is a governed cybersecurity workspace for AI agents.** It turns messy security work into repeatable workflows that start with authorisation:
 
 1. **You state a real problem**, such as a CVE backlog, a PR security review, phishing triage, a cloud IAM review, a purple-team plan or an AI-agent risk review.
