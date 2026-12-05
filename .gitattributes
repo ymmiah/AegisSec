@@ -1,0 +1,2 @@
+# Imported persona checksums are computed over LF bytes on every platform.
+agents/** text eol=lf

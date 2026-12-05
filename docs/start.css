@@ -1,0 +1,32 @@
+.onboarding { color: #e9eff8; background: #07111f; }
+.onboarding [hidden] { display: none !important; }
+.onboard-header { border-bottom: 1px solid #324760; }
+.onboard-nav { min-height: 72px; display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; align-items: center; justify-content: space-between; padding-block: .6rem; }
+.onboard-nav a:not(.brand) { display: inline-flex; align-items: center; min-height: 44px; }
+.onboard-main { padding-top: clamp(1.75rem, 5vw, 4rem); padding-bottom: 4rem; }
+.onboard-intro { max-width: 48rem; }
+.onboard-intro h1 { font-size: clamp(2rem, 5vw, 3.8rem); line-height: 1.1; margin: .5rem 0 .8rem; }
+.onboard-intro > p:not(.kicker) { color: #c0cde0; }
+.demo-notice { padding: .85rem 1rem; border-left: 3px solid #58d8cf; background: #102739; border-radius: .3rem; }
+.practice-grid, .setup-grid { display: grid; gap: 1rem; }
+.practice-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; margin-top: 1.25rem; }
+.setup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workspace-panel { min-width: 0; padding: clamp(.9rem, 3vw, 1.5rem); background: #0d1b2d; border: 1px solid #324760; border-radius: 1rem; }
+.workspace-panel h2 { font-size: 1.3rem; margin: 0 0 .85rem; }
+.workspace-panel fieldset { margin: 0; border: 0; padding: 0; display: grid; gap: .6rem; }
+.workspace-panel label { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: .65rem; border: 1px solid #3b526d; border-radius: .55rem; cursor: pointer; }
+.workspace-panel input { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; accent-color: #58d8cf; }
+.workspace-panel label.selected { border-color: #58d8cf; background: #102c3a; }
+.workspace-muted { color: #c0cde0; }
+.evidence-list { padding-left: 1.4rem; }
+.evidence-list li + li { margin-top: .55rem; }
+.onboarding :focus-visible { outline: 3px solid #ffdc81; outline-offset: 3px; }
+.onboarding .button { min-height: 44px; white-space: normal; text-align: center; }
+.onboarding button.button:disabled { opacity: .65; cursor: not-allowed; transform: none; }
+.sample-plan, .advanced { margin-top: 1rem; }
+.sample-plan { padding-top: .7rem; border-top: 1px solid #324760; }
+.sample-plan dt { font-weight: 700; }
+.sample-plan dd { margin: 0 0 .65rem; color: #c0cde0; }
+.advanced summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 700; }
+.setup-grid pre { padding: .8rem; background: #07111f; border-radius: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 780px) { .practice-grid, .setup-grid { grid-template-columns: minmax(0, 1fr); } }

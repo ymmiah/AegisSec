@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try AegisSec with fictional examples. No account, API key or installation needed.">
+  <meta name="theme-color" content="#07111f">
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="start.css">
+  <script src="start.js" defer></script>
+  <title>Guided workspace | AegisSec AI</title>
+</head>
+<body class="onboarding">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="onboard-header">
+    <nav class="shell onboard-nav" aria-label="Workspace navigation">
+      <a class="brand" href="index.html"><img src="assets/brand/icon-64.png" alt="" width="36" height="36"> <span>AegisSec <b>AI</b></span></a>
+      <a href="index.html#problems">Browse all workflows</a>
+    </nav>
+  </header>
+  <main class="shell onboard-main" id="main">
+    <div class="onboard-intro">
+      <p class="kicker">Guided workspace</p>
+      <h1>Start with a security problem.</h1>
+      <p>Pick a practice task and see how AegisSec turns evidence into a decision and a fix plan.</p>
+      <p class="demo-notice"><strong>Practice mode.</strong> No account, API key or install. These examples are fictional; nothing is scanned, submitted or changed.</p>
+    </div>
+    <noscript><p>For the interactive walkthrough, enable JavaScript. You can still <a href="https://github.com/ymmiah/AegisSec/blob/main/docs/problem-registry.md">read the complete workflow guide</a> or use the setup steps below.</p></noscript>
+    <div id="practice" class="practice-grid" hidden>
+      <section class="workspace-panel" aria-labelledby="choose-title">
+        <h2 id="choose-title">1. Pick a practice task</h2>
+        <fieldset id="scenarios"><legend class="sr-only">Practice task</legend></fieldset>
+      </section>
+      <section class="workspace-panel" aria-labelledby="review-title">
+        <h2 id="review-title">2. Review the evidence</h2>
+        <p id="scenario-summary" class="workspace-muted"></p>
+        <ol id="evidence-list" class="evidence-list"></ol>
+        <p id="evidence-progress" role="status"></p>
+        <button type="button" id="show-plan" class="button">Reveal sample plan</button>
+        <div id="sample-plan" class="sample-plan" hidden>
+          <h3 id="plan-heading" tabindex="-1">3. Your sample fix plan</h3>
+          <dl id="plan-details"></dl>
+          <button type="button" id="download-plan" class="button button-ghost">Download sample (.md)</button>
+        </div>
+      </section>
+    </div>
+
+    <details class="workspace-panel advanced" id="setup">
+      <summary>Advanced: set up AegisSec for your own work</summary>
+      <p>Use a computer with Git and Python 3.11–3.13. On Windows use PowerShell; on macOS or Linux use Terminal. On phones and tablets, use the walkthrough above rather than these desktop commands.</p>
+      <div class="setup-grid">
+        <section>
+          <h3>Windows • PowerShell</h3>
+          <pre><code>git clone https://github.com/ymmiah/AegisSec.git
+cd AegisSec
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts/aegissec.py validate</code></pre>
+        </section>
+        <section>
+          <h3>macOS / Linux • Terminal</h3>
+          <pre><code>git clone https://github.com/ymmiah/AegisSec.git
+cd AegisSec
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/aegissec.py validate</code></pre>
+        </section>
+      </div>
+      <p>Run one line at a time. The last command checks the installation. If Git or Python is not recognised, install it and reopen your terminal. On Windows, if <code>python</code> is unavailable but the Python launcher is installed, try <code>py -3.12 -m venv .venv</code> with Python 3.12 installed.</p>
+      <p><a href="https://github.com/ymmiah/AegisSec/blob/main/docs/runtime-harness.md">Configure the runtime and model provider</a> · <a href="https://github.com/ymmiah/AegisSec/blob/main/docs/problem-registry.md">Read the workflow guide</a></p>
+      <p>The website does not connect to your repositories, store credentials or run the local tools. Use only assets and data you are authorised to review.</p>
+    </details>
+  </main>
+</body>
+</html>

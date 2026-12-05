@@ -12,7 +12,7 @@
   <a href="https://ymmiah.github.io/AegisSec/">Website</a> ·
   <a href="docs/problem-registry.md">Problem registry</a> ·
   <a href="#how-it-works">How it works</a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="https://ymmiah.github.io/AegisSec/start.html">Start here</a> ·
   <a href="#built-by">Built by</a>
 </p>
 
@@ -548,6 +548,8 @@ npx skills add mukul975/Anthropic-Cybersecurity-Skills --all -y
 AegisSec intentionally does **not** recommend bypassing the skills CLI security inspection.
 
 ## Quick start
+
+**New here? [Try the guided browser demo](https://ymmiah.github.io/AegisSec/start.html).** Pick a fictional task, review its evidence and export a sample fix plan. No sign-in, API key or install is needed. Open **Advanced** on that page for Windows PowerShell or macOS/Linux setup.
 
 ```bash
 git clone https://github.com/ymmiah/AegisSec.git
