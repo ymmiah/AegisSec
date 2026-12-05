@@ -194,6 +194,7 @@
       } else node.replaceChildren();
     }
     resetFilters();
+    clearComparison();
   }
 
   fileInput.addEventListener('change', async () => {
@@ -249,14 +250,168 @@
         ...report.findings.get(row.step).map(f => '- Evidence: ' + md(describeFinding(f))),
         '- Verify: review the proposed change, run regression tests and rescan the same scope.');
     }
+    downloadMarkdown(lines, 'aegissec-fix-queue.md');
+  });
+
+  function downloadMarkdown(lines, filename) {
     const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/markdown;charset=utf-8' }));
     const link = element('a');
     link.href = url;
-    link.download = 'aegissec-fix-queue.md';
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const compareNames = {
+    added: 'New in latest scan', kept: 'Still present', missing: 'Not seen in latest scan'
+  };
+  let earlier = null;
+  let comparison = null;
+  let compareId = 0;
+  let compareShown = 0;
+
+  function comparisonGroups(data) {
+    const result = new Map();
+    for (const f of data.findings) {
+      const c = f.component;
+      const identity = [text(c.ecosystem), text(c.name), text(c.path), f.id];
+      const key = JSON.stringify(identity);
+      if (!result.has(key)) result.set(key, { identity, versions: new Set(), priorities: new Set() });
+      const group = result.get(key);
+      group.versions.add(String(c.version));
+      group.priorities.add(priority(f.assessment?.priority));
+    }
+    return result;
+  }
+
+  function scanChanges(before, now) {
+    const a = comparisonGroups(before);
+    const b = comparisonGroups(now);
+    const changes = { added: [], kept: [], missing: [] };
+    for (const [key, group] of b) {
+      if (a.has(key)) changes.kept.push({ old: a.get(key), current: group });
+      else changes.added.push({ current: group });
+    }
+    for (const [key, group] of a) {
+      if (!b.has(key)) changes.missing.push({ old: group });
+    }
+    const warnings = [];
+    if (text(before.discovery) !== text(now.discovery)) warnings.push('The discovery method changed between reports.');
+    if (Number.isInteger(before.component_count) && Number.isInteger(now.component_count)
+        && before.component_count !== now.component_count) {
+      warnings.push('Components scanned changed: ' + before.component_count + ' → ' + now.component_count + '.');
+    }
+    for (const warning of strings(before.warnings)) warnings.push('Earlier scan: ' + warning);
+    for (const warning of strings(now.warnings)) warnings.push('Latest scan: ' + warning);
+    return { changes, warnings, dates: before.generated_at + ' → ' + now.generated_at };
+  }
+
+  function changeDescription(change) {
+    const [ecosystem, pkg, path, advisory] = (change.current || change.old).identity;
+    const versions = group => [...group.versions].sort().join(', ');
+    const priorities = group => ranks.filter(rank => group.priorities.has(rank)).join(', ');
+    const parts = [advisory, pkg, ecosystem, path].filter(Boolean);
+    if (change.old) parts.push('Earlier: ' + versions(change.old) + ' (' + priorities(change.old) + ')');
+    if (change.current) parts.push('Latest: ' + versions(change.current) + ' (' + priorities(change.current) + ')');
+    return parts.join(' · ');
+  }
+
+  function showMoreChanges() {
+    const group = comparison.changes[$('compare-filter').value];
+    const next = group.slice(compareShown, compareShown + pageSize);
+    for (const change of next) $('compare-list').append(element('li', changeDescription(change)));
+    compareShown += next.length;
+    $('compare-count').textContent = compareShown + ' shown of ' + group.length + ' finding groups.';
+    $('compare-more').hidden = compareShown >= group.length;
+  }
+
+  function showComparison() {
+    const panel = $('compare-results');
+    const permitted = earlier && report && $('compare-scope').checked;
+    panel.hidden = !permitted;
+    $('compare-list').replaceChildren();
+    $('compare-counts').replaceChildren();
+    $('compare-count').textContent = '';
+    $('compare-dates').textContent = '';
+    $('compare-warnings').replaceChildren();
+    $('compare-warnings').hidden = true;
+    if (!permitted) {
+      comparison = null;
+      return;
+    }
+    comparison = scanChanges(earlier.data, report.data);
+    $('compare-dates').textContent = comparison.dates;
+    appendList($('compare-warnings'), comparison.warnings);
+    $('compare-warnings').hidden = !comparison.warnings.length;
+    for (const [kind, label] of Object.entries(compareNames)) {
+      $('compare-counts').append(element('span', comparison.changes[kind].length + ' · ' + label));
+    }
+    $('compare-filter').value = 'added';
+    compareShown = 0;
+    showMoreChanges();
+  }
+
+  function clearComparison() {
+    compareId += 1;
+    earlier = null;
+    $('compare-file').value = '';
+    $('compare-scope').checked = false;
+    $('compare-scope').disabled = true;
+    $('compare-status').textContent = '';
+    $('compare-panel').open = false;
+    showComparison();
+  }
+
+  $('compare-file').addEventListener('change', async () => {
+    const request = ++compareId;
+    const file = $('compare-file').files[0];
+    $('compare-file').value = '';
+    earlier = null;
+    $('compare-scope').checked = false;
+    $('compare-scope').disabled = true;
+    showComparison();
+    if (!file || !report) return;
+    $('compare-status').textContent = 'Opening earlier report in this tab…';
+    try {
+      if (file.size > limit) throw new Error('This report is over 15 MB.');
+      const raw = await file.text();
+      if (request !== compareId) return;
+      const candidate = parseReport(raw);
+      const olderTime = Date.parse(candidate.data.generated_at);
+      const latestTime = Date.parse(report.data.generated_at);
+      if (!Number.isFinite(olderTime) || !Number.isFinite(latestTime) || olderTime >= latestTime) {
+        throw new Error('The comparison report must have an earlier scan timestamp than the latest report.');
+      }
+      earlier = candidate;
+      $('compare-scope').disabled = false;
+      $('compare-status').textContent = 'Opened ' + file.name + '. Confirm the scan scope to compare.';
+    } catch (error) {
+      if (request !== compareId) return;
+      $('compare-status').textContent = error instanceof SyntaxError ? 'This file is not valid JSON.' : error.message;
+    }
+  });
+
+  $('compare-scope').addEventListener('change', showComparison);
+  $('compare-filter').addEventListener('change', () => {
+    $('compare-list').replaceChildren();
+    compareShown = 0;
+    showMoreChanges();
+  });
+  $('compare-more').addEventListener('click', showMoreChanges);
+  $('compare-export').addEventListener('click', () => {
+    if (!comparison) return;
+    const lines = ['# AegisSec scan comparison', '', 'Scan times: ' + md(comparison.dates),
+      'Scope comparability was declared by the reviewer, not independently verified.',
+      'Not seen is not proof of remediation. Verify coverage and rescan before closing.', ''];
+    for (const warning of comparison.warnings) lines.push('- Coverage warning: ' + md(warning));
+    for (const [kind, label] of Object.entries(compareNames)) {
+      const entries = comparison.changes[kind];
+      lines.push('', '## ' + label + ' (' + entries.length + ')');
+      for (const change of entries) lines.push('- ' + md(changeDescription(change)));
+    }
+    downloadMarkdown(lines, 'aegissec-scan-comparison.md');
   });
 
   fileInput.disabled = false;

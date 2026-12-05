@@ -33,6 +33,7 @@
       <label for="report-file">AegisSec vulnerability report (.json, up to 15 MB)</label>
       <input type="file" id="report-file" accept=".json,application/json" disabled>
       <p id="import-status" role="status"></p>
+      <p>No report yet? Download a fictional <a href="samples/latest-scan.json" download>latest scan</a> and <a href="samples/earlier-scan.json" download>earlier scan</a> to try the comparison.</p>
       <details>
         <summary>How do I get this file?</summary>
         <p>In GitHub Actions, download the <code>aegissec-report</code> artifact and open <code>aegissec-latest.json</code> from it. If you have a software inventory (a CycloneDX or SPDX JSON SBOM), open a terminal in your AegisSec checkout and run:</p>
@@ -47,6 +48,31 @@
       <div id="summary-counts" class="summary-counts"></div>
       <details id="scan-warnings" hidden><summary>Scan warnings: check coverage before making decisions</summary><ul></ul></details>
       <details id="scan-baseline" hidden><summary>Baseline comparison</summary><p></p><ul></ul></details>
+      <details id="compare-panel" class="compare-panel">
+        <summary>Compare with an earlier scan</summary>
+        <p>The report above is the latest scan. Choose an older AegisSec JSON report from the same project and scan scope.</p>
+        <label for="compare-file">Earlier AegisSec report (.json, up to 15 MB)</label>
+        <input type="file" id="compare-file" accept=".json,application/json">
+        <p id="compare-status" role="status"></p>
+        <label><input type="checkbox" id="compare-scope" disabled> Both reports cover the same project and scan scope.</label>
+        <section id="compare-results" aria-labelledby="compare-title" hidden>
+          <h3 id="compare-title">What changed between scans</h3>
+          <p id="compare-dates"></p>
+          <p>“Not seen” is not proof a fix worked. Verify coverage and rescan before closing a ticket. Renamed advisory IDs or moved dependency paths may appear as two changes.</p>
+          <ul id="compare-warnings" hidden></ul>
+          <div id="compare-counts" class="summary-counts"></div>
+          <label for="compare-filter">Show findings</label>
+          <select id="compare-filter">
+            <option value="added">New in latest scan</option>
+            <option value="kept">Still present</option>
+            <option value="missing">Not seen in latest scan</option>
+          </select>
+          <p id="compare-count" role="status"></p>
+          <ul id="compare-list" class="fix-queue"></ul>
+          <button id="compare-more" class="button button-ghost" type="button" hidden>Show more changes</button>
+          <button id="compare-export" class="button" type="button">Download comparison</button>
+        </section>
+      </details>
       <div class="triage-controls">
         <label>Find package, advisory, owner or path <input id="triage-query" type="search"></label>
         <label>Priority <select id="triage-priority" aria-label="Priority">
