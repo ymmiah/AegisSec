@@ -144,7 +144,7 @@ def validate():
             for source_ref in item.get("source_refs", []):
                 if source_ref not in source_text:
                     errors.append(f"Unknown source ref {source_ref} in senior skill {item.get('id')}")
-        actual_paths = {str(x.relative_to(ROOT)) for x in (ROOT / "skills/senior").glob("*/SKILL.md")}
+        actual_paths = {x.relative_to(ROOT).as_posix() for x in (ROOT / "skills/senior").glob("*/SKILL.md")}
         if actual_paths != indexed_paths:
             errors.append("Senior skill index paths do not exactly match SKILL.md files")
         routes = router.get("routes", [])
@@ -202,7 +202,7 @@ def validate_agents(root=None):
         return ["agents/index.json is missing"], 0
     entries = json.loads(index_path.read_text(encoding="utf-8")).get("agents", [])
     indexed = {e["file"] for e in entries}
-    on_disk = {str(p.relative_to(root)) for p in (root / "agents").rglob("*.md")}
+    on_disk = {p.relative_to(root).as_posix() for p in (root / "agents").rglob("*.md")}
     for missing in indexed - on_disk:
         errors.append(f"agents/index.json lists a missing file: {missing}")
     for unindexed in on_disk - indexed:
