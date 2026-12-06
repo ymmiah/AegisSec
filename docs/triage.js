@@ -101,17 +101,94 @@
       baselinePanel.querySelector('p').textContent = '';
       baselinePanel.querySelector('ul').replaceChildren();
     }
-    const counts = [
-      data.findings.length + ' findings',
-      actions.length + ' fix-plan actions',
-      data.findings.filter(f => f.intelligence?.cisa_kev === true).length + ' known-exploited findings',
-      actions.reduce((sum, row) => sum + row.unresolved.length, 0) + ' findings without a fix'
-    ];
-    $('summary-counts').replaceChildren(...counts.map(label => element('span', label)));
+    showDashboard();
     resetFilters();
     view.hidden = false;
     refresh();
   }
+
+  const dashPriorityNames = {
+    P0: 'Urgent', P1: 'High', P2: 'Elevated', P3: 'Lower', P4: 'Lowest', Unassessed: 'Not assessed'
+  };
+  let dashboardFirstAction = null;
+
+  function resetViewAndOpen(row) {
+    resetFilters();
+    refresh();
+    const position = visible.indexOf(row);
+    if (position >= shown) {
+      visible = [row, ...visible.filter(action => action !== row)];
+      shown = 0;
+      $('fix-queue').replaceChildren();
+      more();
+    }
+    const summary = $('fix-queue').querySelector('[data-step="' + row.step + '"] summary');
+    if (summary) {
+      summary.parentElement.open = true;
+      summary.focus();
+      summary.scrollIntoView({ block: 'center' });
+    }
+  }
+
+  function showDashboard() {
+    const { data, actions, demo } = report;
+    $('dash-mode').textContent = demo ? 'Fictional demo' : 'Local report';
+    $('dash-mode').classList.toggle('dash-mode-demo', Boolean(demo));
+    const count = [
+      ['findings', data.findings.length, 'Advisory matches'],
+      ['fix-plan actions', actions.length, 'Grouped dependency actions'],
+      ['known-exploited findings', data.findings.filter(f => f.intelligence?.cisa_kev === true).length, 'Reported exploitation in the wild'],
+      ['findings without a fix', actions.reduce((sum, row) => sum + row.unresolved.length, 0), 'Track mitigations and vendor updates']
+    ];
+    $('summary-counts').replaceChildren(...count.map(([label, total, detail]) => {
+      const tile = element('div');
+      tile.className = 'dash-tile';
+      const title = element('p');
+      title.append(element('strong', String(total)), document.createTextNode(' ' + label));
+      tile.append(title, element('p', detail));
+      return tile;
+    }));
+    const byPriority = Object.fromEntries(ranks.map(rank => [rank, 0]));
+    for (const action of actions) byPriority[priority(action.highest_priority)] += 1;
+    const max = Math.max(1, ...Object.values(byPriority));
+    $('priority-chart').replaceChildren(...ranks.map(rank => {
+      const button = element('button');
+      button.type = 'button';
+      button.dataset.priority = rank;
+      button.disabled = byPriority[rank] === 0;
+      button.setAttribute('aria-label', 'Filter ' + rank + ': ' + byPriority[rank] + (byPriority[rank] === 1 ? ' fix action' : ' fix actions'));
+      button.setAttribute('aria-pressed', 'false');
+      const label = element('span', (rank === 'Unassessed' ? '' : rank + ' · ') + dashPriorityNames[rank]);
+      const bar = element('progress');
+      bar.max = max;
+      bar.value = byPriority[rank];
+      bar.setAttribute('aria-hidden', 'true');
+      button.append(label, bar, element('strong', String(byPriority[rank])));
+      button.addEventListener('click', () => {
+        resetFilters();
+        $('triage-priority').value = button.getAttribute('aria-pressed') === 'true' ? '' : rank;
+        refresh();
+        $('queue-list-title').focus();
+      });
+      return button;
+    }));
+    const first = actions.reduce((best, row) => !best
+      || ranks.indexOf(priority(row.highest_priority)) < ranks.indexOf(priority(best.highest_priority)) ? row : best, null);
+    dashboardFirstAction = first;
+    $('dash-next-action').textContent = first ? priority(first.highest_priority) + ' · ' + first.action
+      : 'No findings were reported. Check what the scan covered before making a release decision.';
+    $('dash-open-action').hidden = !first;
+    const warnings = strings(data.warnings).length;
+    const scope = Number.isInteger(data.component_count) && data.component_count >= 0
+      ? data.component_count + ' components reported' : 'Component coverage not recorded';
+    $('dash-coverage').textContent = demo ? 'Fictional example. No project was scanned.'
+      : scope + ' · ' + (warnings ? warnings + ' scan warning' + (warnings === 1 ? '' : 's') + ' below' : 'No scan warnings reported')
+        + '. This is not a release approval.';
+  }
+
+  $('dash-open-action').addEventListener('click', () => {
+    if (dashboardFirstAction) resetViewAndOpen(dashboardFirstAction);
+  });
 
   function describeFinding(finding) {
     const assessment = finding.assessment;
@@ -125,6 +202,7 @@
 
   function card(row) {
     const li = element('li');
+    li.dataset.step = String(row.step);
     const details = element('details');
     const badges = [priority(row.highest_priority), row.component, row.current_version];
     if (row.known_exploited.length) badges.push('Known exploited');
@@ -172,6 +250,10 @@
     if (!report) return;
     const query = $('triage-query').value.trim().toLowerCase();
     const selected = $('triage-priority').value;
+    for (const button of $('priority-chart').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.priority === selected
+        && !query && !$('triage-kev').checked && !$('triage-unresolved').checked));
+    }
     visible = report.actions.filter(row =>
       (!selected || priority(row.highest_priority) === selected)
       && (!$('triage-kev').checked || row.known_exploited.length)
@@ -188,10 +270,13 @@
     importId += 1;
     closeIssueDraft();
     report = null;
+    dashboardFirstAction = null;
+    $('dash-open-action').hidden = true;
+    $('dash-mode').classList.remove('dash-mode-demo');
     visible = [];
     shown = 0;
     view.hidden = true;
-    for (const id of ['report-date', 'report-source', 'summary-counts', 'queue-status', 'fix-queue', 'scan-warnings', 'scan-baseline']) {
+    for (const id of ['report-date', 'report-source', 'summary-counts', 'dash-mode', 'priority-chart', 'dash-next-action', 'dash-coverage', 'queue-status', 'fix-queue', 'scan-warnings', 'scan-baseline']) {
       const node = $(id);
       if (node.tagName === 'DETAILS') {
         node.hidden = true;
@@ -288,6 +373,7 @@
       hasUpgrade
         ? '- [ ] Confirm the expected advisories are no longer reported and track anything still open.'
         : '- [ ] Keep the findings open until remediation is verified; review again when a fix becomes available.');
+    if (report.demo) lines.unshift('Fictional dashboard demo. No project was scanned.', '');
     issueBody.value = lines.join('\n');
     issueStatus.textContent = '';
     issueSource = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+$/.test(report.source)
@@ -346,6 +432,7 @@
       'Scan time: ' + md(text(report.data.generated_at) || 'Unknown'),
       'Filtered actions: ' + visible.length + ' of ' + report.actions.length,
       'Review proposed upgrades before applying them. The report does not perform any fixes.', ''];
+    if (report.demo) lines.push('Fictional dashboard demo. No project was scanned.');
     if (report.source) lines.push('Source run: ' + md(report.source));
     for (const warning of strings(report.data.warnings)) lines.push('- Scan warning: ' + md(warning));
     for (const row of visible) {
@@ -520,6 +607,7 @@
     const lines = ['# AegisSec scan comparison', '', 'Scan times: ' + md(comparison.dates),
       'Scope comparability was declared by the reviewer, not independently verified.',
       'Not seen is not proof of remediation. Verify coverage and rescan before closing.', ''];
+    if (report.demo) lines.push('Latest report uses fictional dashboard demo data.');
     if (report.source) lines.push('Latest GitHub Actions run: ' + md(report.source));
     if (earlier.source) lines.push('Earlier GitHub Actions run: ' + md(earlier.source));
     for (const warning of comparison.warnings) lines.push('- Coverage warning: ' + md(warning));
@@ -688,6 +776,7 @@
       '- Build and coverage reviewed: ' + (proof.reviewed ? 'Attested by reviewer' : 'Not confirmed'),
       '- New finding groups not assessed here: ' + comparison.changes.added.length,
       ''];
+    if (report.demo) lines.push('- Latest report uses fictional dashboard demo data.');
     if (earlier.source) lines.push('- Earlier GitHub Actions run: ' + literal(earlier.source));
     if (report.source) lines.push('- Latest GitHub Actions run: ' + literal(report.source));
     for (const warning of comparison.warnings) lines.push('- Coverage warning: ' + literal(warning));
@@ -700,6 +789,21 @@
       lines.push('');
     }
     downloadMarkdown(lines, 'aegissec-proof-of-fix.md');
+  });
+
+  $('open-dashboard-demo').disabled = false;
+  $('open-dashboard-demo').addEventListener('click', () => {
+    clearReport();
+    try {
+      report = parseReport($('dashboard-demo-data').content.textContent);
+      report.demo = true;
+      showReport();
+      importStatus.textContent = 'Opened a fictional dashboard. No project was scanned.';
+      $('queue-title').focus();
+    } catch {
+      clearReport();
+      importStatus.textContent = 'Could not open the dashboard sample.';
+    }
   });
 
   fileInput.disabled = false;
