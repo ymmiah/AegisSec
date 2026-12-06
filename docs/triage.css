@@ -32,3 +32,20 @@
 .compare-panel input[type="checkbox"] { vertical-align: middle; }
 .compare-panel .button { margin: .35rem .25rem .25rem 0; }
 .compare-panel li { overflow-wrap: anywhere; }
+
+.issue-draft {
+  box-sizing: border-box; width: min(44rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem);
+  overflow: auto; padding: clamp(.85rem, 3vw, 1.5rem); color: #e9eff8; background: #101e31;
+  border: 1px solid #506585; border-radius: .65rem; overflow-wrap: anywhere;
+}
+.issue-draft::backdrop { background: rgba(4, 10, 20, .8); }
+.issue-draft h2 { margin-top: 0; }
+.issue-draft label { display: block; font-weight: 700; margin-block: .75rem .25rem; }
+.issue-draft input, .issue-draft textarea {
+  box-sizing: border-box; display: block; width: 100%; min-height: 44px; padding: .55rem;
+  color: inherit; background: #07111f; border: 1px solid #506585; border-radius: .45rem; font: inherit;
+}
+.issue-draft textarea { resize: vertical; }
+.issue-draft #copy-issue-title { margin-top: .5rem; }
+.draft-issue-button { margin-block: .5rem 1rem; }
+.issue-draft [hidden] { display: none; }

@@ -40,7 +40,7 @@ def exercise(browser, base_url):
     report = scan([
         finding("CVE-SAMPLE-01", "public-package", "1.0", "public.lock", fix="2.0", exploited=True),
         finding("CVE-SAMPLE-02", "public-package", "1.0", "public.lock"),
-        finding("CVE-SAMPLE-03", "internal-library", "3.0", "internal.lock", fix="3.1"),
+        finding("CVE-SAMPLE-03", "internal-library", "3.0", "internal.lock"),
     ])
     compare_baseline(report, scan([finding("CVE-SAMPLE-OLD", "old-package", "1.0", "old.lock")]))
     previous = scan([
@@ -82,6 +82,53 @@ def exercise(browser, base_url):
         expect(page.get_by_text("Why this was prioritised")).to_be_visible()
         expect(page.get_by_text("Publicly reachable", exact=False)).to_be_visible()
         expect(page.get_by_text("CVE-SAMPLE-02", exact=True)).to_be_visible()
+        draft_button = page.get_by_role("button", name="Draft GitHub issue")
+        draft_button.focus()
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Draft GitHub issue")
+        title = dialog.get_by_label("Issue title")
+        body = dialog.get_by_label("Issue body (Markdown)")
+        expect(title).to_be_focused()
+        expect(title).to_have_value("Upgrade public-package to 2.0")
+        draft = body.input_value()
+        assert "Publicly reachable" in draft and "No published fix" not in draft
+        assert "CVE-SAMPLE-02" in draft and "CVE-SAMPLE-03" not in draft
+        assert "Verify before closing" in draft
+        assert "public.lock" not in draft and "Platform" not in draft
+        expect(dialog.get_by_role("button", name="Add Actions run link")).to_be_hidden()
+        # Stub the clipboard so the browser matrix doesn't depend on system permissions.
+        page.evaluate("""Object.defineProperty(navigator, 'clipboard', {configurable: true,
+          value: {writeText: async value => { window.testClipboard = value; }}})""")
+        title.fill("Team-edited title")
+        body.fill(draft + "\nEdited before sharing.")
+        dialog.get_by_role("button", name="Copy title").click()
+        expect(dialog.get_by_role("status")).to_have_text("Copied issue title.")
+        assert page.evaluate("window.testClipboard") == title.input_value()
+        dialog.get_by_role("button", name="Copy body").click()
+        expect(dialog.get_by_role("status")).to_have_text("Copied issue body.")
+        assert page.evaluate("window.testClipboard") == body.input_value()
+        page.evaluate("""Object.defineProperty(navigator, 'clipboard', {configurable: true,
+          value: {writeText: async () => { throw new Error('Denied'); }}})""")
+        dialog.get_by_role("button", name="Copy body").click()
+        expect(dialog.get_by_role("status")).to_contain_text("Copy the selected body manually")
+        expect(body).to_be_focused()
+        assert body.evaluate("node => node.selectionEnd - node.selectionStart === node.value.length")
+        assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth")
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(draft_button).to_be_focused()
+        expect(page.locator("#issue-body")).to_have_value("")
+        page.get_by_label("Known exploited only").uncheck()
+        no_fix = page.locator("#fix-queue > li").filter(has_text="internal-library")
+        no_fix.locator("summary").click()
+        no_fix.get_by_role("button", name="Draft GitHub issue").click()
+        expect(title).to_have_value("Review internal-library (no published fix)")
+        pending = body.input_value()
+        assert "No published fix was identified" in pending and "approved mitigation" in pending
+        assert "Suggested upgrade" not in pending and "CVE-SAMPLE-02" not in pending
+        dialog.get_by_role("button", name="Close draft").click()
+        expect(page.locator("#issue-title")).to_have_value("")
+        page.get_by_label("Known exploited only").check()
         page.get_by_label("Priority", exact=True).select_option("P4")
         expect(page.get_by_role("button", name="Download filtered fix queue")).to_be_disabled()
         page.get_by_label("Priority", exact=True).select_option("P1")
@@ -182,6 +229,18 @@ def exercise_github_import(browser, current=None, previous=None):
                 page.get_by_role("button", name="Download comparison").click()
             markdown = Path(download.value.path()).read_text(encoding="utf-8")
             assert latest["source"] in markdown and earlier["source"] in markdown
+        if latest["report"]["fix_plan"]:
+            page.locator("#fix-queue summary").first.click()
+            page.get_by_role("button", name="Draft GitHub issue").first.click()
+            dialog = page.get_by_role("dialog", name="Draft GitHub issue")
+            body = dialog.get_by_label("Issue body (Markdown)")
+            draft = body.input_value() + "\nKeep this edit."
+            body.fill(draft)
+            assert latest["source"] not in draft
+            dialog.get_by_role("button", name="Add Actions run link").click()
+            assert body.input_value() == draft + "\n\nSource: " + latest["source"]
+            expect(dialog.get_by_role("button", name="Add Actions run link")).to_be_hidden()
+            dialog.get_by_role("button", name="Close draft").click()
         assert not [request for request in requests if not request.startswith("http://127.0.0.1:")], requests
         page.get_by_role("button", name="Clear report").click()
         expect(page.locator("#report-source")).to_be_empty()
