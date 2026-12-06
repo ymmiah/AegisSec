@@ -81,6 +81,7 @@
   function showReport() {
     const { data, actions } = report;
     $('report-date').textContent = 'Scan time: ' + (text(data.generated_at) || 'Not recorded');
+    $('report-source').textContent = report.source ? 'GitHub Actions run: ' + report.source : '';
     const warnings = strings(data.warnings);
     const warningsPanel = $('scan-warnings');
     warningsPanel.hidden = !warnings.length;
@@ -184,7 +185,7 @@
     visible = [];
     shown = 0;
     view.hidden = true;
-    for (const id of ['report-date', 'summary-counts', 'queue-status', 'fix-queue', 'scan-warnings', 'scan-baseline']) {
+    for (const id of ['report-date', 'report-source', 'summary-counts', 'queue-status', 'fix-queue', 'scan-warnings', 'scan-baseline']) {
       const node = $(id);
       if (node.tagName === 'DETAILS') {
         node.hidden = true;
@@ -237,6 +238,7 @@
       'Scan time: ' + md(text(report.data.generated_at) || 'Unknown'),
       'Filtered actions: ' + visible.length + ' of ' + report.actions.length,
       'Review proposed upgrades before applying them. The report does not perform any fixes.', ''];
+    if (report.source) lines.push('Source run: ' + md(report.source));
     for (const warning of strings(report.data.warnings)) lines.push('- Scan warning: ' + md(warning));
     for (const row of visible) {
       lines.push('', '## ' + md(row.component) + ' (' + priority(row.highest_priority) + ')',
@@ -364,6 +366,17 @@
     showComparison();
   }
 
+  function setEarlier(candidate, label) {
+    const olderTime = Date.parse(candidate.data.generated_at);
+    const latestTime = Date.parse(report.data.generated_at);
+    if (!Number.isFinite(olderTime) || !Number.isFinite(latestTime) || olderTime >= latestTime) {
+      throw new Error('The comparison report must have an earlier scan timestamp than the latest report.');
+    }
+    earlier = candidate;
+    $('compare-scope').disabled = false;
+    $('compare-status').textContent = 'Opened ' + label + '. Confirm the scan scope to compare.';
+  }
+
   $('compare-file').addEventListener('change', async () => {
     const request = ++compareId;
     const file = $('compare-file').files[0];
@@ -379,14 +392,7 @@
       const raw = await file.text();
       if (request !== compareId) return;
       const candidate = parseReport(raw);
-      const olderTime = Date.parse(candidate.data.generated_at);
-      const latestTime = Date.parse(report.data.generated_at);
-      if (!Number.isFinite(olderTime) || !Number.isFinite(latestTime) || olderTime >= latestTime) {
-        throw new Error('The comparison report must have an earlier scan timestamp than the latest report.');
-      }
-      earlier = candidate;
-      $('compare-scope').disabled = false;
-      $('compare-status').textContent = 'Opened ' + file.name + '. Confirm the scan scope to compare.';
+      setEarlier(candidate, file.name);
     } catch (error) {
       if (request !== compareId) return;
       $('compare-status').textContent = error instanceof SyntaxError ? 'This file is not valid JSON.' : error.message;
@@ -405,6 +411,8 @@
     const lines = ['# AegisSec scan comparison', '', 'Scan times: ' + md(comparison.dates),
       'Scope comparability was declared by the reviewer, not independently verified.',
       'Not seen is not proof of remediation. Verify coverage and rescan before closing.', ''];
+    if (report.source) lines.push('Latest GitHub Actions run: ' + md(report.source));
+    if (earlier.source) lines.push('Earlier GitHub Actions run: ' + md(earlier.source));
     for (const warning of comparison.warnings) lines.push('- Coverage warning: ' + md(warning));
     for (const [kind, label] of Object.entries(compareNames)) {
       const entries = comparison.changes[kind];
@@ -415,4 +423,30 @@
   });
 
   fileInput.disabled = false;
+  const imported = $('github-actions-import');
+  if (imported) {
+    const raw = imported.textContent;
+    imported.remove();
+    let supplied;
+    try {
+      supplied = JSON.parse(raw);
+      report = parseReport(JSON.stringify(supplied.current.report));
+      report.source = text(supplied.current.source);
+      showReport();
+      importStatus.textContent = 'Imported the latest report from GitHub Actions.';
+    } catch (error) {
+      clearReport();
+      importStatus.textContent = 'Could not import the GitHub Actions report: ' + error.message;
+    }
+    if (report && supplied?.earlier) {
+      $('compare-panel').open = true;
+      try {
+        const candidate = parseReport(JSON.stringify(supplied.earlier.report));
+        candidate.source = text(supplied.earlier.source);
+        setEarlier(candidate, candidate.source || 'the earlier GitHub Actions report');
+      } catch (error) {
+        $('compare-status').textContent = 'Could not import the earlier report: ' + error.message;
+      }
+    }
+  }
 })();

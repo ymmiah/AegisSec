@@ -26,6 +26,7 @@ Then [open the report in the browser fix queue](https://ymmiah.github.io/AegisSe
 Filter by priority, known exploitation or findings without a published fix;
 review the underlying evidence and export a work list. The file stays in the
 tab. The browser does not run scans, verify exploitation or apply changes.
+On desktop, [open a GitHub Actions run directly](docs/vulnerability-intelligence.md#import-directly-from-github-actions) instead of moving JSON files by hand.
 
 Other defensive workflows (PR and code reviews, incident triage, cloud reviews,
 and AI-agent assessments) are available through the playbooks and local,
