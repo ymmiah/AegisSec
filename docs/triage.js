@@ -438,6 +438,7 @@
   }
 
   function showComparison() {
+    clearProof(true);
     const panel = $('compare-results');
     const permitted = earlier && report && $('compare-scope').checked;
     panel.hidden = !permitted;
@@ -528,6 +529,177 @@
       for (const change of entries) lines.push('- ' + md(changeDescription(change)));
     }
     downloadMarkdown(lines, 'aegissec-scan-comparison.md');
+  });
+
+  const proofLabels = {
+    verified: 'Verified in supplied evidence',
+    open: 'Still open',
+    unknown: 'Not enough evidence'
+  };
+  let proof = null;
+  let proofShown = 0;
+
+  function clearProof(reset = false) {
+    proof = null;
+    proofShown = 0;
+    $('proof-results').hidden = true;
+    $('proof-more').hidden = true;
+    $('proof-counts').replaceChildren();
+    $('proof-list').replaceChildren();
+    $('proof-status').textContent = '';
+    if (reset) {
+      $('proof-build').value = '';
+      $('proof-test').value = '';
+      $('proof-confirm').checked = false;
+      $('proof-panel').open = false;
+    }
+  }
+
+  const packageKey = c => JSON.stringify([text(c.ecosystem), text(c.name)]);
+  const advisoryIds = f => [...new Set([f.id, ...Object.values(record(f.identifiers) ? f.identifiers : {})
+    .flatMap(strings)].map(value => value.trim().toUpperCase()).filter(Boolean))];
+
+  function queriedInventory(data) {
+    const evidence = data.inventory_evidence;
+    if (!record(evidence) || evidence.method !== 'osv-querybatch' || evidence.version !== 1
+        || !Array.isArray(evidence.components) || !evidence.components.length
+        || evidence.components.length !== data.component_count || data.sources?.osv !== true
+        || text(data.discovery)) return null;
+    const packages = new Map();
+    for (const component of evidence.components) {
+      if (!record(component) || !oneLine(component.name) || !oneLine(component.version)
+          || !Number.isInteger(component.advisory_count) || component.advisory_count < 0
+          || !(component.ecosystem == null || typeof component.ecosystem === 'string')
+          || !(component.path == null || typeof component.path === 'string')
+          || !(component.purl == null || typeof component.purl === 'string')) return null;
+      const key = packageKey(component);
+      if (!packages.has(key)) packages.set(key, []);
+      packages.get(key).push(component);
+    }
+    return packages;
+  }
+
+  // Match the package URL (including qualifiers) independently of the version.
+  // Reject conflicting embedded versions rather than trusting a display label.
+  function queryIdentity(component) {
+    const purl = text(component.purl);
+    if (!purl) return JSON.stringify(['name', packageKey(component)]);
+    const match = /^(pkg:[^?#]+?)(?:@([^/?#]+))?([?#].*)?$/.exec(purl);
+    if (!match || (match[2] && decodeURIComponent(match[2]) !== component.version)) return null;
+    return JSON.stringify(['purl', match[1], match[3] || '']);
+  }
+
+  function buildProof() {
+    if (!comparison || !earlier || !report) return;
+    clearProof();
+    const build = oneLine($('proof-build').value);
+    const tests = oneLine($('proof-test').value);
+    const reviewed = $('proof-confirm').checked && Boolean(build && tests);
+    const before = queriedInventory(earlier.data);
+    const after = queriedInventory(report.data);
+    const stillReported = new Set();
+    for (const finding of report.data.findings) {
+      for (const id of advisoryIds(finding)) {
+        stillReported.add(JSON.stringify([packageKey(finding.component), id]));
+      }
+    }
+    const entries = earlier.data.findings.map(finding => {
+      const c = finding.component;
+      const key = packageKey(c);
+      const expected = text(finding.remediation.recommended_version);
+      const entry = { label: [finding.id, c.name, c.ecosystem, text(c.path), c.version].filter(Boolean).join(' · '),
+        status: 'unknown', reason: '' };
+      function result(status, reason) {
+        return { ...entry, status, reason };
+      }
+      if (advisoryIds(finding).some(id => stillReported.has(JSON.stringify([key, id])))) {
+        return result('open', 'The latest scan still reports this advisory or an alias for this package.');
+      }
+      if (!expected || expected === c.version) {
+        return result('unknown', 'The earlier scan did not record a distinct recommended upgrade.');
+      }
+      if (!before || !after || !oneLine(c.ecosystem)) {
+        return result('unknown', 'Comparable queried-inventory evidence is missing.');
+      }
+      if (comparison.warnings.length) {
+        return result('unknown', 'The scan comparison flagged coverage changes or warnings.');
+      }
+      const oldRows = before.get(key) || [];
+      const newRows = after.get(key) || [];
+      let identity;
+      let matchingOld;
+      let matchingNew;
+      let otherVersion;
+      try {
+        identity = queryIdentity(c);
+        matchingOld = oldRows.some(row => row.advisory_count > 0 && row.version === c.version && text(row.path) === text(c.path)
+          && queryIdentity(row) === identity);
+        matchingNew = newRows.some(row => row.version === expected && text(row.path) === text(c.path)
+          && queryIdentity(row) === identity);
+        otherVersion = newRows.some(row => row.version !== expected || queryIdentity(row) !== identity);
+      } catch {
+        return result('unknown', 'Package URL evidence could not be matched.');
+      }
+      if (!identity || !matchingOld || !matchingNew || otherVersion) {
+        return result('unknown', 'The exact old and recommended versions were not confirmed at the same dependency location, or another version remains.');
+      }
+      if (newRows.some(row => row.advisory_count > 0)) {
+        return result('unknown', 'The upgraded package still has advisory results; review them before closing this finding.');
+      }
+      if (!reviewed) return result('unknown', 'Add the build and passing test references and confirm the evidence.');
+      return result('verified', 'The earlier version and exact upgrade ' + expected
+        + ' were queried; the advisory is no longer reported and the reviewer confirmed matching build tests.');
+    });
+    const counts = { verified: 0, open: 0, unknown: 0 };
+    for (const entry of entries) counts[entry.status] += 1;
+    proof = { build, tests, reviewed, entries, counts };
+    $('proof-status').textContent = entries.length + ' earlier findings reviewed. This does not certify the build is secure.';
+    $('proof-counts').replaceChildren(...Object.entries(counts)
+      .map(([status, count]) => element('span', count + ' · ' + proofLabels[status])));
+    $('proof-results').hidden = false;
+    showMoreProof();
+  }
+
+  function showMoreProof() {
+    if (!proof) return;
+    const next = proof.entries.slice(proofShown, proofShown + pageSize);
+    for (const entry of next) {
+      $('proof-list').append(element('li', proofLabels[entry.status] + ' · ' + entry.label + ': ' + entry.reason));
+    }
+    proofShown += next.length;
+    $('proof-more').hidden = proofShown >= proof.entries.length;
+  }
+
+  for (const id of ['proof-build', 'proof-test']) {
+    $(id).addEventListener('input', () => {
+      $('proof-confirm').checked = false;
+      clearProof();
+    });
+  }
+  $('proof-confirm').addEventListener('change', () => clearProof());
+  $('proof-generate').addEventListener('click', buildProof);
+  $('proof-more').addEventListener('click', showMoreProof);
+  $('proof-export').addEventListener('click', () => {
+    if (!proof || !comparison || !earlier || !report) return;
+    const lines = ['# AegisSec proof-of-fix report', '',
+      '- Scan times: ' + literal(comparison.dates),
+      '- Latest build reference (reviewer supplied): ' + (proof.build ? literal(proof.build) : 'Not supplied'),
+      '- Passing regression tests (reviewer supplied): ' + (proof.tests ? literal(proof.tests) : 'Not supplied'),
+      '- Build and coverage reviewed: ' + (proof.reviewed ? 'Attested by reviewer' : 'Not confirmed'),
+      '- New finding groups not assessed here: ' + comparison.changes.added.length,
+      ''];
+    if (earlier.source) lines.push('- Earlier GitHub Actions run: ' + literal(earlier.source));
+    if (report.source) lines.push('- Latest GitHub Actions run: ' + literal(report.source));
+    for (const warning of comparison.warnings) lines.push('- Coverage warning: ' + literal(warning));
+    lines.push('', 'Verification is limited to supplied evidence. This is not a security certification.', '');
+    for (const [status, count] of Object.entries(proof.counts)) {
+      lines.push('## ' + proofLabels[status] + ' (' + count + ')', '');
+      for (const entry of proof.entries) {
+        if (entry.status === status) lines.push('- ' + literal(entry.label) + ': ' + literal(entry.reason));
+      }
+      lines.push('');
+    }
+    downloadMarkdown(lines, 'aegissec-proof-of-fix.md');
   });
 
   fileInput.disabled = false;
