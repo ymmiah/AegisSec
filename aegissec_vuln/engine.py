@@ -47,11 +47,14 @@ class VulnerabilityIntelligenceEngine:
         context: AssetContext | None = None,
         enrich: bool = True,
         max_enrich: int = 50,
+        include_inventory_evidence: bool = False,
     ) -> dict[str, Any]:
         components = list(components)
         if not self.source_enabled.get("osv", True):
             raise ValueError("OSV discovery is disabled; component scan requires a discovery source")
         osv_results = self.osv.query_batch(components)
+        if len(osv_results) != len(components):
+            raise RuntimeError("Incomplete OSV query results; cannot report scan coverage")
         findings: list[dict[str, Any]] = []
         for component, vulns in zip(components, osv_results):
             for vuln in vulns:
@@ -72,7 +75,7 @@ class VulnerabilityIntelligenceEngine:
                 finding["routing"] = self._route(finding, None)
                 finding["remediation"] = self._remediation(finding, None)
         findings.sort(key=lambda f: (f.get("assessment", {}).get("score", 0), f["id"]), reverse=True)
-        return {
+        result = {
             "schema_version": "1.0",
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "engine": "AegisSec Vulnerability Intelligence",
@@ -82,6 +85,20 @@ class VulnerabilityIntelligenceEngine:
             "warnings": warnings,
             "findings": findings,
         }
+
+        if include_inventory_evidence:
+            result["inventory_evidence"] = {
+                "method": "osv-querybatch",
+                "version": 1,
+                "components": [
+                    {
+                        **{key: getattr(component, key) for key in ("name", "version", "ecosystem", "path", "purl")},
+                        "advisory_count": len(vulns),
+                    }
+                    for component, vulns in zip(components, osv_results)
+                ],
+            }
+        return result
 
     def enrich_identifier(self, identifier: str, context: AssetContext | None = None) -> dict[str, Any]:
         finding = {

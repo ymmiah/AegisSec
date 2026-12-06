@@ -49,3 +49,12 @@
 .issue-draft #copy-issue-title { margin-top: .5rem; }
 .draft-issue-button { margin-block: .5rem 1rem; }
 .issue-draft [hidden] { display: none; }
+
+.proof-panel { margin-block: 1rem; padding: .65rem .85rem; border: 1px solid #506585; border-radius: .65rem; }
+.proof-panel > summary { font-weight: 700; }
+.proof-panel input[type="text"] {
+  display: block; box-sizing: border-box; width: min(100%, 32rem); min-height: 44px; margin-bottom: .55rem;
+  color: inherit; background: #07111f; border: 1px solid #506585; border-radius: .45rem; padding: .35rem .55rem; font: inherit;
+}
+.proof-panel [hidden] { display: none; }
+#proof-list li { margin-bottom: .35rem; }

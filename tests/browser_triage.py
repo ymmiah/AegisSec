@@ -140,7 +140,7 @@ def exercise(browser, base_url):
         assert "Publicly reachable" in exported
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
 
-        page.locator("#compare-panel summary").click()
+        page.locator("#compare-panel > summary").click()
         old_file = page.locator("#compare-file")
         compare_status = page.locator("#compare-status")
         compare_results = page.locator("#compare-results")
@@ -195,6 +195,92 @@ def exercise(browser, base_url):
         assert not [url for url in outbound if url.startswith(("http:", "https:"))], outbound
         page.close()
 
+
+
+def exercise_proof(browser, base_url):
+    original = finding("CVE-SAMPLE-PROOF", "demo", "1.0", "app.lock", fix="2.0")
+    original["component"].update(ecosystem="npm", purl="pkg:npm/demo@1.0")
+    original["identifiers"] = {"ghsa": ["GHSA-SAMPLE-ALIAS"]}
+
+    def evidence(report, version, *, path="app.lock", warnings=(), purl=None, advisories=0):
+        report.update(sources={"osv": True}, component_count=1, warnings=list(warnings))
+        report["inventory_evidence"] = {"method": "osv-querybatch", "version": 1, "components": [{
+            "name": "demo", "ecosystem": "npm", "version": version, "path": path,
+            "purl": purl or "pkg:npm/demo@" + version, "advisory_count": advisories,
+        }]}
+        return report
+
+    old = evidence(scan([original]), "1.0", advisories=1)
+    old["generated_at"] = "2026-12-04T10:00:00Z"
+    latest = evidence(scan([]), "2.0")
+    alias = finding("GHSA-SAMPLE-ALIAS", "demo", "2.0", "moved.lock", fix="3.0")
+    alias["component"].update(ecosystem="npm", purl="pkg:npm/demo@2.0")
+    page = browser.new_page(viewport={"width": 390, "height": 850}, accept_downloads=True)
+    page.goto(base_url.rstrip("/") + "/triage.html")
+    outbound = []
+    page.on("request", lambda req: outbound.append(req.url))
+
+    def choose(selector, report):
+        page.locator(selector).set_input_files({
+            "name": "proof-report.json", "mimeType": "application/json",
+            "buffer": json.dumps(report).encode(),
+        })
+
+    def load_pair(now, before=old):
+        choose("#report-file", now)
+        expect(page.locator("#import-status")).to_contain_text("Opened")
+        page.locator("#compare-panel > summary").first.click()
+        choose("#compare-file", before)
+        expect(page.locator("#compare-status")).to_contain_text("Opened")
+        page.get_by_label("Both reports cover", exact=False).check()
+        page.locator("#proof-panel summary").click()
+
+    def generate(reviewed=True):
+        if reviewed:
+            page.locator("#proof-build").fill("build 123 / abcdef")
+            page.locator("#proof-test").fill("build 123 regression suite")
+            page.locator("#proof-confirm").check()
+        page.get_by_role("button", name="Build proof-of-fix report").click()
+
+    load_pair(latest)
+    generate(reviewed=False)
+    expect(page.locator("#proof-counts")).to_contain_text("1 · Not enough evidence")
+    expect(page.locator("#proof-list")).to_contain_text("Add the build")
+    generate()
+    expect(page.locator("#proof-counts")).to_contain_text("1 · Verified in supplied evidence")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Download proof of fix").click()
+    proof = Path(download.value.path()).read_text(encoding="utf-8")
+    assert "build 123 / abcdef" in proof and "regression suite" in proof and "exact upgrade 2.0" in proof
+    assert "not a security certification" in proof
+    page.locator("#proof-build").fill("another build")
+    expect(page.locator("#proof-results")).to_be_hidden()
+    expect(page.locator("#proof-confirm")).not_to_be_checked()
+    page.get_by_label("Both reports cover", exact=False).uncheck()
+    expect(page.locator("#proof-build")).to_have_value("")
+
+    for now, expected in [
+        (scan([]), "Comparable queried-inventory evidence is missing"),
+        (evidence(scan([]), "2.0", path="moved.lock"), "not confirmed at the same dependency location"),
+        (evidence(scan([]), "2.1"), "not confirmed at the same dependency location"),
+        (evidence(scan([]), "2.0", purl="pkg:npm/demo@1.0"), "not confirmed at the same dependency location"),
+        (evidence(scan([]), "2.0", warnings=["Scan scope uncertain"]), "coverage changes or warnings"),
+        (evidence(scan([]), "2.0", advisories=1), "still has advisory results"),
+    ]:
+        load_pair(now)
+        generate()
+        expect(page.locator("#proof-counts")).to_contain_text("1 · Not enough evidence")
+        expect(page.locator("#proof-list")).to_contain_text(expected)
+    load_pair(evidence(scan([alias]), "2.0", path="moved.lock", advisories=1))
+    generate()
+    expect(page.locator("#proof-counts")).to_contain_text("1 · Still open")
+    expect(page.locator("#proof-list")).to_contain_text("or an alias")
+    page.get_by_role("button", name="Clear report").click()
+    expect(page.locator("#proof-results")).to_be_hidden()
+    expect(page.locator("#proof-test")).to_have_value("")
+    assert not [url for url in outbound if url.startswith(("http:", "https:"))], outbound
+    page.close()
 
 def exercise_github_import(browser, current=None, previous=None):
     from threading import Thread

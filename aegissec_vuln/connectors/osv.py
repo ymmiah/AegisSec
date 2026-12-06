@@ -48,5 +48,7 @@ class OSVConnector:
             results = data.get("results", [])
             if len(results) != len(chunk):
                 raise RuntimeError("OSV querybatch returned an unexpected result count")
+            if any(entry.get("next_page_token") for entry in results):
+                raise RuntimeError("OSV returned partial paginated results; retry with a narrower inventory")
             all_results.extend([[self._hydrate(v) for v in entry.get("vulns", []) or []] for entry in results])
         return all_results

@@ -107,7 +107,10 @@ def cmd_scan(args) -> int:
     components = load_components(args.input)
     context = context_from_file(args.context)
     engine = build_engine(Path(args.config))
-    result = engine.scan_components(components, context=context, enrich=not args.no_enrich, max_enrich=args.max_enrich)
+    result = engine.scan_components(
+        components, context=context, enrich=not args.no_enrich, max_enrich=args.max_enrich,
+        include_inventory_evidence=args.include_inventory_evidence,
+    )
     return finalise(result, args, context, artifact_uri=args.input)
 
 
@@ -183,6 +186,10 @@ def parser() -> argparse.ArgumentParser:
 
     scan = sub.add_parser("scan", help="Scan CycloneDX/SPDX/generic component JSON via OSV and enrich findings")
     scan.add_argument("input")
+    scan.add_argument(
+        "--include-inventory-evidence", action="store_true",
+        help="Include the queried package inventory (including non-vulnerable dependencies); keep the JSON private.",
+    )
     add_report_options(scan)
     scan.set_defaults(func=cmd_scan)
 

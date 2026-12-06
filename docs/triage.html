@@ -73,6 +73,26 @@
           <p id="compare-count" role="status"></p>
           <ul id="compare-list" class="fix-queue"></ul>
           <button id="compare-more" class="button button-ghost" type="button" hidden>Show more changes</button>
+          <details id="proof-panel" class="proof-panel">
+            <summary>Verify fixes for a build</summary>
+            <p>Review what passed, what’s still open and where you need more evidence. For verification, both reports need queried-inventory evidence from the direct AegisSec scan. <a href="https://github.com/ymmiah/AegisSec/blob/main/docs/vulnerability-intelligence.md#verify-fixes-for-a-build">How to generate these reports</a>.</p>
+            <label for="proof-build">Latest build reference (e.g. commit SHA or build URL)</label>
+            <input id="proof-build" type="text" maxlength="250" autocomplete="off">
+            <label for="proof-test">Passing regression test reference for that build</label>
+            <input id="proof-test" type="text" maxlength="250" autocomplete="off">
+            <label><input id="proof-confirm" type="checkbox"> I checked the latest scan and passing tests are from this build and reviewed the advisory and scan coverage.</label>
+            <button id="proof-generate" type="button" class="button">Build proof-of-fix report</button>
+            <p id="proof-status" role="status"></p>
+            <section id="proof-results" aria-labelledby="proof-heading" hidden>
+              <h4 id="proof-heading">Proof-of-fix results</h4>
+              <p>Only earlier findings are assessed here. New findings are listed above in the scan comparison.</p>
+              <div id="proof-counts" class="summary-counts"></div>
+              <ul id="proof-list"></ul>
+              <button id="proof-more" class="button button-ghost" type="button" hidden>Show more results</button>
+              <button id="proof-export" class="button" type="button">Download proof of fix</button>
+              <p class="workspace-muted">Review build references and dependency details before sharing.</p>
+            </section>
+          </details>
           <button id="compare-export" class="button" type="button">Download comparison</button>
         </section>
       </details>
