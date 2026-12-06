@@ -5,7 +5,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from browser_triage import exercise as exercise_triage
+from browser_triage import exercise as exercise_triage, exercise_github_import
 
 
 def exercise(browser, base_url):
@@ -66,4 +66,5 @@ if __name__ == "__main__":
         with getattr(playwright, engine).launch(**launch) as browser:
             exercise(browser, url)
             exercise_triage(browser, url)
+            exercise_github_import(browser)
     print(f"{engine}: guided walkthrough and dependency queue browser tests passed")

@@ -147,3 +147,47 @@ def exercise(browser, base_url):
         expect(file_input).to_be_focused()
         assert not [url for url in outbound if url.startswith(("http:", "https:"))], outbound
         page.close()
+
+
+def exercise_github_import(browser, current=None, previous=None):
+    from threading import Thread
+    from scripts.open_github_report import DOCS, local_session, render_page
+
+    def packaged(name, run_id):
+        raw = (DOCS / "samples" / (name + ".json")).read_text(encoding="utf-8")
+        return {"source": f"https://github.com/example/repo/actions/runs/{run_id}",
+                "report": json.loads(raw)}
+
+    latest = current or packaged("latest-scan", 123)
+    earlier = previous if current else packaged("earlier-scan", 122)
+    http, url = local_session(render_page(latest, earlier))
+    server_thread = Thread(target=http.serve_forever, daemon=True)
+    server_thread.start()
+    page = browser.new_page(accept_downloads=True)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    try:
+        page.goto(url)
+        expect(page.locator("#import-status")).to_have_text("Imported the latest report from GitHub Actions.")
+        expect(page.locator("#report-source")).to_contain_text(latest["source"])
+        expect(page.locator("#summary-counts")).to_contain_text(str(len(latest["report"]["findings"])) + " findings")
+        expect(page.locator("#github-actions-import")).to_have_count(0)
+        if earlier:
+            scope = page.get_by_label("Both reports cover", exact=False)
+            expect(scope).to_be_enabled()
+            expect(page.locator("#compare-results")).to_be_hidden()
+            scope.check()
+            expect(page.locator("#compare-results")).to_be_visible()
+            with page.expect_download() as download:
+                page.get_by_role("button", name="Download comparison").click()
+            markdown = Path(download.value.path()).read_text(encoding="utf-8")
+            assert latest["source"] in markdown and earlier["source"] in markdown
+        assert not [request for request in requests if not request.startswith("http://127.0.0.1:")], requests
+        page.get_by_role("button", name="Clear report").click()
+        expect(page.locator("#report-source")).to_be_empty()
+        expect(page.locator("#report-view")).to_be_hidden()
+    finally:
+        page.close()
+        http.shutdown()
+        server_thread.join()
+        http.server_close()
