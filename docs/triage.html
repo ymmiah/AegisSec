@@ -44,7 +44,8 @@
       </details>
     </section>
     <section class="workspace-panel triage-results" id="report-view" aria-labelledby="queue-title" hidden>
-      <h2 id="queue-title">2. Review and export the fix queue</h2>
+      <h2 id="queue-title">2. Review the fix queue</h2>
+      <p>Expand a fix and choose <strong>Draft GitHub issue</strong> to turn it into a task.</p>
       <p id="report-date"></p>
       <p id="report-source"></p>
       <div id="summary-counts" class="summary-counts"></div>
@@ -92,6 +93,21 @@
       <ol id="fix-queue" class="fix-queue"></ol>
       <button type="button" class="button button-ghost" id="more-actions" hidden>Show more actions</button>
     </section>
+    <dialog id="issue-draft" class="issue-draft" aria-labelledby="issue-heading" aria-describedby="issue-help">
+      <h2 id="issue-heading">Draft GitHub issue</h2>
+      <p id="issue-help">Edit and copy the title and body into a new issue in the right repository. Nothing is sent to GitHub. Remove sensitive details before sharing, especially in a public repository.</p>
+      <label for="issue-title">Issue title</label>
+      <input id="issue-title" type="text" autocomplete="off" spellcheck="false" autofocus>
+      <button id="copy-issue-title" class="button button-ghost" type="button">Copy title</button>
+      <label for="issue-body">Issue body (Markdown)</label>
+      <textarea id="issue-body" rows="9" autocomplete="off" spellcheck="false"></textarea>
+      <div class="triage-actions">
+        <button id="copy-issue-body" class="button" type="button">Copy body</button>
+        <button id="include-issue-source" class="button button-ghost" type="button" hidden>Add Actions run link</button>
+        <button id="close-issue-draft" class="button button-ghost" type="button">Close draft</button>
+      </div>
+      <p id="issue-copy-status" role="status"></p>
+    </dialog>
   </main>
 </body>
 </html>

@@ -149,6 +149,11 @@
       evidence.append(element('li', describeFinding(finding)));
     }
     details.append(evidence);
+    const draft = element('button', 'Draft GitHub issue');
+    draft.type = 'button';
+    draft.className = 'button button-ghost draft-issue-button';
+    draft.addEventListener('click', () => openIssueDraft(row));
+    details.append(draft);
     li.append(details);
     return li;
   }
@@ -181,6 +186,7 @@
 
   function clearReport() {
     importId += 1;
+    closeIssueDraft();
     report = null;
     visible = [];
     shown = 0;
@@ -232,6 +238,108 @@
   // Render report-supplied text literally, including in Markdown exports.
   const md = value => String(value).replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/[\\`*_{}\[\]()<>#!|~]/g, '\\$&');
+  const issueDraft = $('issue-draft');
+  const issueTitle = $('issue-title');
+  const issueBody = $('issue-body');
+  const issueStatus = $('issue-copy-status');
+  const includeSource = $('include-issue-source');
+  let draftSession = 0;
+  let issueSource = '';
+
+  const oneLine = value => text(value).replace(/[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
+
+  // Keep report text literal in the eventual Markdown, including @mentions and links.
+  function literal(value) {
+    const clean = oneLine(value);
+    const longest = (clean.match(/`+/g) || []).reduce((max, run) => Math.max(max, run.length), 0);
+    const fence = '`'.repeat(longest + 1);
+    return fence + ' ' + clean + ' ' + fence;
+  }
+
+  function openIssueDraft(row) {
+    draftSession += 1;
+    const target = oneLine(row.upgrade_to);
+    const hasUpgrade = Boolean(target && row.clears.length);
+    issueTitle.value = (hasUpgrade ? 'Upgrade ' : 'Review ') + oneLine(row.component)
+      + (hasUpgrade ? ' to ' + target : ' (no published fix)');
+    const lines = [
+      '## Recommended action', '',
+      '- Package: ' + literal(row.component),
+      '- Detected version: ' + literal(row.current_version),
+      '- Priority: ' + priority(row.highest_priority),
+      hasUpgrade ? '- Suggested upgrade: ' + literal(target) : '- No published fix was identified in this scan.',
+      '- Suggested deadline: ' + (oneLine(row.due_by) ? literal(row.due_by) : 'Not set'),
+      '',
+      '## Why it matters', '',
+      ...report.findings.get(row.step).map(finding => '- ' + literal(describeFinding(finding))),
+      '',
+      '- Expected to clear after upgrade: ' + (hasUpgrade ? row.clears.map(literal).join(', ') : 'None'),
+      '- Still open without a published fix: ' + (row.unresolved.map(literal).join(', ') || 'None'),
+      '- Scan time: ' + (oneLine(report.data.generated_at) ? literal(report.data.generated_at) : 'Not recorded'),
+    ];
+    if (strings(report.data.warnings).length) {
+      lines.push('- Original report has scan warnings. Review coverage before acting.');
+    }
+    lines.push('', '## Verify before closing', '',
+      hasUpgrade
+        ? '- [ ] Check release notes and compatibility, update the dependency and lockfile, and run regression tests.'
+        : '- [ ] Review exposure and document an approved mitigation, replacement or monitoring plan.',
+      '- [ ] Rerun the scan with the same scope and confirm coverage against the original report.',
+      hasUpgrade
+        ? '- [ ] Confirm the expected advisories are no longer reported and track anything still open.'
+        : '- [ ] Keep the findings open until remediation is verified; review again when a fix becomes available.');
+    issueBody.value = lines.join('\n');
+    issueStatus.textContent = '';
+    issueSource = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+$/.test(report.source)
+      ? report.source : '';
+    includeSource.hidden = !issueSource;
+    issueDraft.showModal();
+  }
+
+  function closeIssueDraft() {
+    draftSession += 1;
+    if (issueDraft.open) issueDraft.close();
+    issueTitle.value = '';
+    issueBody.value = '';
+    issueStatus.textContent = '';
+    issueSource = '';
+    includeSource.hidden = true;
+  }
+
+  async function copyIssueField(field, name) {
+    const session = draftSession;
+    const value = field.value;
+    if (!value.trim()) {
+      issueStatus.textContent = 'Enter an issue ' + name + ' first.';
+      field.focus();
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      if (session === draftSession) issueStatus.textContent = 'Copied issue ' + name + '.';
+    } catch {
+      if (session !== draftSession) return;
+      field.focus();
+      field.select();
+      issueStatus.textContent = 'Clipboard access was unavailable. Copy the selected ' + name + ' manually.';
+    }
+  }
+
+  $('copy-issue-title').addEventListener('click', () => copyIssueField(issueTitle, 'title'));
+  $('copy-issue-body').addEventListener('click', () => copyIssueField(issueBody, 'body'));
+  $('close-issue-draft').addEventListener('click', closeIssueDraft);
+  issueDraft.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeIssueDraft();
+  });
+  includeSource.addEventListener('click', () => {
+    if (!issueSource) return;
+    issueBody.value = issueBody.value.trimEnd() + '\n\nSource: ' + issueSource;
+    issueBody.focus();
+    includeSource.hidden = true;
+    issueStatus.textContent = 'Actions run link added to the draft.';
+  });
+
   $('export-queue').addEventListener('click', () => {
     if (!report || !visible.length) return;
     const lines = ['# AegisSec dependency fix queue', '',
