@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07111f">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>Dependency fix queue | AegisSec AI</title>
+  <title>Dependency security dashboard | AegisSec AI</title>
   <link rel="icon" href="favicon.ico">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="start.css">
@@ -33,7 +33,8 @@
       <label for="report-file">AegisSec vulnerability report (.json, up to 15 MB)</label>
       <input type="file" id="report-file" accept=".json,application/json" disabled>
       <p id="import-status" role="status"></p>
-      <p>No report yet? Download a fictional <a href="samples/latest-scan.json" download>latest scan</a> and <a href="samples/earlier-scan.json" download>earlier scan</a> to try the comparison.</p>
+      <button id="open-dashboard-demo" class="button button-ghost" type="button" disabled>Try the sample dashboard</button>
+      <p>Prefer to import sample files yourself? Download a fictional <a href="samples/latest-scan.json" download>latest scan</a> and <a href="samples/earlier-scan.json" download>earlier scan</a> to try the comparison.</p>
       <details>
         <summary>How do I get this file?</summary>
         <p>On a computer with the GitHub CLI, you can <a href="https://github.com/ymmiah/AegisSec/blob/main/docs/vulnerability-intelligence.md#import-directly-from-github-actions">open a run in the fix queue</a> without saving and re-uploading JSON.</p>
@@ -44,11 +45,30 @@
       </details>
     </section>
     <section class="workspace-panel triage-results" id="report-view" aria-labelledby="queue-title" hidden>
-      <h2 id="queue-title">2. Review the fix queue</h2>
-      <p>Expand a fix and choose <strong>Draft GitHub issue</strong> to turn it into a task.</p>
-      <p id="report-date"></p>
-      <p id="report-source"></p>
-      <div id="summary-counts" class="summary-counts"></div>
+      <header class="dash-heading">
+        <div>
+          <p class="kicker">Build review</p>
+          <h2 id="queue-title" tabindex="-1">Dependency security dashboard</h2>
+          <p id="report-date"></p>
+          <p id="report-source"></p>
+        </div>
+        <p id="dash-mode" class="dash-mode"></p>
+      </header>
+      <div id="summary-counts" class="dash-metrics"></div>
+      <div class="dash-grid">
+        <section class="dash-card" aria-labelledby="priority-title">
+          <h3 id="priority-title">Fix actions by priority</h3>
+          <p>Choose a row to filter the fix queue. P0 is the highest priority.</p>
+          <div id="priority-chart" class="priority-chart"></div>
+        </section>
+        <section class="dash-card dash-next" aria-labelledby="next-title">
+          <p class="kicker">Start here</p>
+          <h3 id="next-title">Recommended next step</h3>
+          <p id="dash-next-action"></p>
+          <button id="dash-open-action" class="button" type="button" hidden>Open this fix</button>
+          <p id="dash-coverage" class="dash-coverage"></p>
+        </section>
+      </div>
       <details id="scan-warnings" hidden><summary>Scan warnings: check coverage before making decisions</summary><ul></ul></details>
       <details id="scan-baseline" hidden><summary>Baseline comparison</summary><p></p><ul></ul></details>
       <details id="compare-panel" class="compare-panel">
@@ -96,6 +116,8 @@
           <button id="compare-export" class="button" type="button">Download comparison</button>
         </section>
       </details>
+      <h3 id="queue-list-title" tabindex="-1">Fix queue</h3>
+      <p>Expand a fix to see evidence or draft a GitHub issue. Filters only change this list; the dashboard totals show the full scan.</p>
       <div class="triage-controls">
         <label>Find package, advisory, owner or path <input id="triage-query" type="search"></label>
         <label>Priority <select id="triage-priority" aria-label="Priority">
@@ -128,6 +150,35 @@
       </div>
       <p id="issue-copy-status" role="status"></p>
     </dialog>
+    <template id="dashboard-demo-data">
+{
+  "schema_version": "1.0",
+  "engine": "AegisSec Vulnerability Intelligence",
+  "generated_at": "2026-11-28T10:00:00Z",
+  "component_count": 26,
+  "finding_count": 7,
+  "warnings": [],
+  "findings": [
+    {"id": "SAMPLE-01", "component": {"name": "demo-web-widget", "ecosystem": "npm", "version": "1.5", "path": "web/package-lock.json"}, "assessment": {"priority": "P1", "score": 90, "confidence": "illustrative", "reasons": ["Simulated public exposure and known exploitation"]}, "intelligence": {"cisa_kev": true}, "remediation": {"recommended_version": "2.0", "owner": "Sample application team", "sla_days": 7, "due_by": "2026-12-05", "plan_step": 2, "plan_upgrade_to": "2.0"}},
+    {"id": "SAMPLE-03", "component": {"name": "demo-image-plugin", "ecosystem": "npm", "version": "0.8", "path": "web/package-lock.json"}, "assessment": {"priority": "P3", "score": 46, "confidence": "illustrative", "reasons": ["Simulated internal dependency"]}, "intelligence": {"cisa_kev": false}, "remediation": {"recommended_version": null, "owner": "Sample application team", "sla_days": 90, "due_by": "2027-02-26", "plan_step": 5, "plan_upgrade_to": null}},
+    {"id": "SAMPLE-04", "component": {"name": "demo-session-core", "version": "3.1", "ecosystem": "npm", "path": "web/package-lock.json"}, "assessment": {"priority": "P0", "confidence": "illustrative", "reasons": ["Public entry point; exploitation simulated"]}, "intelligence": {"cisa_kev": true}, "remediation": {"recommended_version": "4.0", "owner": "Identity team", "plan_step": 1}},
+    {"id": "SAMPLE-05", "component": {"name": "demo-template-kit", "version": "2.1", "ecosystem": "npm", "path": "web/package-lock.json"}, "assessment": {"priority": "P2", "confidence": "illustrative", "reasons": ["Used by an internal application"]}, "intelligence": {"cisa_kev": false}, "remediation": {"recommended_version": "2.2", "owner": "Web team", "plan_step": 3}},
+    {"id": "SAMPLE-06", "component": {"name": "demo-archive-reader", "version": "1.8", "ecosystem": "npm", "path": "web/package-lock.json"}, "assessment": {"priority": "P2", "confidence": "illustrative", "reasons": ["Used by an internal background job"]}, "intelligence": {"cisa_kev": false}, "remediation": {"recommended_version": null, "owner": null, "plan_step": 4}},
+    {"id": "SAMPLE-07", "component": {"name": "demo-mail-adapter", "version": "1.0", "ecosystem": "npm", "path": "web/package-lock.json"}, "assessment": {"priority": "P3", "confidence": "illustrative", "reasons": ["Restricted service access"]}, "intelligence": {"cisa_kev": false}, "remediation": {"recommended_version": "1.1", "owner": "Platform team", "plan_step": 6}},
+    {"id": "SAMPLE-08", "component": {"name": "demo-log-client", "version": "0.7", "ecosystem": "npm", "path": "web/package-lock.json"}, "assessment": {"priority": "P4", "confidence": "illustrative", "reasons": ["Low exposure in this fictional build"]}, "intelligence": {"cisa_kev": false}, "remediation": {"recommended_version": "0.8", "owner": "Platform team", "plan_step": 7}}
+  ],
+  "fix_plan": [
+    {"component": "demo-session-core", "ecosystem": "npm", "path": "web/package-lock.json", "current_version": "3.1", "upgrade_to": "4.0", "major_upgrade": true, "action": "Upgrade demo-session-core from 3.1 to 4.0", "notes": [], "highest_priority": "P0", "max_score": 90, "due_by": null, "owner": "Identity team", "clears": ["SAMPLE-04"], "clears_count": 1, "unresolved": [], "known_exploited": ["SAMPLE-04"], "finding_count": 1, "step": 1, "unresolved_count": 0},
+    {"component": "demo-web-widget", "ecosystem": "npm", "path": "web/package-lock.json", "current_version": "1.5", "upgrade_to": "2.0", "major_upgrade": true, "action": "Upgrade demo-web-widget from 1.5 to 2.0 or later", "notes": ["Major-version change: review the changelog and run regression tests before release", "Includes known exploited vulnerabilities (CISA KEV)"], "highest_priority": "P1", "max_score": 90, "due_by": "2026-12-05", "owner": "Sample application team", "clears": ["SAMPLE-01"], "clears_count": 1, "unresolved": [], "known_exploited": ["SAMPLE-01"], "finding_count": 1, "step": 2},
+    {"component": "demo-template-kit", "ecosystem": "npm", "path": "web/package-lock.json", "current_version": "2.1", "upgrade_to": "2.2", "major_upgrade": false, "action": "Upgrade demo-template-kit from 2.1 to 2.2", "notes": [], "highest_priority": "P2", "max_score": 90, "due_by": null, "owner": "Web team", "clears": ["SAMPLE-05"], "clears_count": 1, "unresolved": [], "known_exploited": [], "finding_count": 1, "step": 3, "unresolved_count": 0},
+    {"component": "demo-archive-reader", "ecosystem": "npm", "path": "web/package-lock.json", "current_version": "1.8", "upgrade_to": null, "major_upgrade": false, "action": "Review mitigations for demo-archive-reader: no published upgrade", "notes": [], "highest_priority": "P2", "max_score": 90, "due_by": null, "owner": null, "clears": [], "clears_count": 0, "unresolved": ["SAMPLE-06"], "known_exploited": [], "finding_count": 1, "step": 4, "unresolved_count": 1},
+    {"component": "demo-image-plugin", "ecosystem": "npm", "path": "web/package-lock.json", "current_version": "0.8", "upgrade_to": null, "major_upgrade": false, "action": "No fixed version of demo-image-plugin 0.8 is published yet; apply vendor mitigations and monitor", "notes": [], "highest_priority": "P3", "max_score": 46, "due_by": "2027-02-26", "owner": "Sample application team", "clears": [], "clears_count": 0, "unresolved": ["SAMPLE-03"], "known_exploited": [], "finding_count": 1, "step": 5},
+    {"component": "demo-mail-adapter", "ecosystem": "npm", "path": "web/package-lock.json", "current_version": "1.0", "upgrade_to": "1.1", "major_upgrade": false, "action": "Upgrade demo-mail-adapter from 1.0 to 1.1", "notes": [], "highest_priority": "P3", "max_score": 90, "due_by": null, "owner": "Platform team", "clears": ["SAMPLE-07"], "clears_count": 1, "unresolved": [], "known_exploited": [], "finding_count": 1, "step": 6, "unresolved_count": 0},
+    {"component": "demo-log-client", "ecosystem": "npm", "path": "web/package-lock.json", "current_version": "0.7", "upgrade_to": "0.8", "major_upgrade": false, "action": "Upgrade demo-log-client from 0.7 to 0.8", "notes": [], "highest_priority": "P4", "max_score": 90, "due_by": null, "owner": "Platform team", "clears": ["SAMPLE-08"], "clears_count": 1, "unresolved": [], "known_exploited": [], "finding_count": 1, "step": 7, "unresolved_count": 0}
+  ],
+  "remediation_sla_days": {"P0": 2, "P1": 7, "P2": 30, "P3": 90, "P4": 180}
+}
+    </template>
   </main>
 </body>
 </html>

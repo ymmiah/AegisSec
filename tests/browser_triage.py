@@ -67,11 +67,33 @@ def exercise(browser, base_url):
                 "buffer": json.dumps(data).encode(),
             })
 
+        page.get_by_role("button", name="Try the sample dashboard").click()
+        expect(page.locator("#dash-mode")).to_have_text("Fictional demo")
+        expect(page.locator("#queue-title")).to_be_focused()
+        expect(page.locator("#summary-counts")).to_contain_text("7 findings")
+        expect(page.locator("#dash-next-action")).to_contain_text("demo-session-core")
+        expect(page.locator("#dash-coverage")).to_contain_text("No project was scanned")
+        urgent = page.get_by_role("button", name="Filter P0: 1 fix action", exact=True)
+        urgent.focus()
+        page.keyboard.press("Enter")
+        expect(urgent).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#fix-queue > li")).to_have_count(1)
+        expect(page.locator("#queue-list-title")).to_be_focused()
+        page.get_by_role("button", name="Open this fix").click()
+        expect(page.locator("#fix-queue summary").first).to_be_focused()
+        expect(page.get_by_role("button", name="Draft GitHub issue").first).to_be_visible()
+        with page.expect_download() as sample_download:
+            page.get_by_role("button", name="Download filtered fix queue").click()
+        assert "Fictional dashboard demo" in Path(sample_download.value.path()).read_text(encoding="utf-8")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+
         select({"bomFormat": "CycloneDX"})
         expect(status).to_contain_text("Choose an AegisSec")
         expect(page.locator("#report-view")).to_be_hidden()
         select(report)
         expect(status).to_have_text("Opened ci-report.json.")
+        expect(page.locator("#dash-mode")).to_have_text("Local report")
+        expect(page.locator("#dash-coverage")).to_contain_text("1 scan warning")
         expect(page.locator("#summary-counts")).to_contain_text("3 findings")
         expect(page.locator("#scan-warnings")).to_contain_text("optional intelligence")
         page.locator("#scan-baseline summary").click()
@@ -191,6 +213,7 @@ def exercise(browser, base_url):
         expect(page.locator("#queue-status")).to_contain_text("does not certify")
         page.get_by_role("button", name="Clear report").click()
         expect(status).to_have_text("Report cleared.")
+        expect(page.locator("#priority-chart")).to_be_empty()
         expect(file_input).to_be_focused()
         assert not [url for url in outbound if url.startswith(("http:", "https:"))], outbound
         page.close()

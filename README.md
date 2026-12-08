@@ -6,11 +6,12 @@
 </p>
 
 <h1 align="center">AegisSec AI</h1>
-<p align="center"><strong>Tell it the security problem. Get a governed workflow, evidence and a fix plan.</strong></p>
+<p align="center"><strong>Find which dependencies to patch first, and show what the fix changed.</strong></p>
 
 <p align="center">
   <a href="https://ymmiah.github.io/AegisSec/">Website</a> ·
-  <a href="docs/problem-registry.md">Problem registry</a> ·
+  <a href="https://ymmiah.github.io/AegisSec/triage.html">Security dashboard</a> ·
+  <a href="#for-organisations">For organisations</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="https://ymmiah.github.io/AegisSec/start.html">Start here</a> ·
   <a href="#built-by">Built by</a>
@@ -18,28 +19,66 @@
 
 ---
 
-## What it is
+## What it does
 
-**Start with a real job: decide what to patch first.** Scan an authorised repository
-or dependency inventory with the CLI, or download the AegisSec JSON from your CI.
-Then [open the report in the browser fix queue](https://ymmiah.github.io/AegisSec/triage.html).
-Filter by priority, known exploitation or findings without a published fix;
-review the underlying evidence and export a work list. The file stays in the
-tab. The browser does not run scans, verify exploitation or apply changes.
-On desktop, [open a GitHub Actions run directly](docs/vulnerability-intelligence.md#import-directly-from-github-actions) instead of moving JSON files by hand.
+AegisSec is a **dependency security dashboard and fix planner**. Your terminal or
+CI pipeline scans a repository or dependency inventory. The dashboard opens the
+AegisSec report and tells you what to fix first, why, and what still needs evidence.
+It works alongside OSV-Scanner and existing advisory databases; it is not a new
+vulnerability database or a website scanner.
 
-Other defensive workflows (PR and code reviews, incident triage, cloud reviews,
-and AI-agent assessments) are available through the playbooks and local,
-read-only harness. They are not live browser integrations.
+### Try it in a minute
 
-**AegisSec AI is a governed cybersecurity workspace for AI agents.** It turns messy security work into repeatable workflows that start with authorisation:
+1. Open the [dashboard](https://ymmiah.github.io/AegisSec/triage.html) and choose
+   **Try the sample dashboard**. No install, account or real project is needed.
+2. Pick a priority in the chart or open the recommended first fix. Expand a fix
+   to see affected versions, suggested upgrades, ownership and why it was ranked
+   there. Draft a GitHub issue if it helps; nothing is posted automatically.
+3. For your own project, load your AegisSec JSON report. Compare two scans and
+   build a proof-of-fix report when the evidence and passing tests match the same build.
 
-1. **You state a real problem**, such as a CVE backlog, a PR security review, phishing triage, a cloud IAM review, a purple-team plan or an AI-agent risk review.
-2. **AegisSec routes it to the right playbook and skills** under hard rules: **no target + no scope + no authorisation = no active testing.**
-3. **You get evidence plus a fix plan or report.** Consequential actions wait for human approval.
-4. **Optional:** run it as a **BYOK chatbot harness** (Anthropic, OpenAI or NVIDIA NIM) that enforces those gates in code, not just in the prompt.
+![AegisSec dashboard showing seven fictional findings, a priority chart and a recommended first fix](docs/assets/dashboard-preview.webp)
 
-You don't need to pick a persona or learn skill names. Start from the problem.
+*Screenshot uses fictional data. No real project was scanned.*
+
+### Use it with your pipeline
+
+| Where | What to do |
+| --- | --- |
+| GitHub Actions | Use the [example workflow](examples/github-actions/aegissec-dependency-scan.yml). Open the JSON artifact or [import a run with GitHub CLI](docs/vulnerability-intelligence.md#import-directly-from-github-actions). Review repository permissions and optional reporting before enabling it. |
+| Jenkins or other CI | Run the same CLI command on a build agent and save the AegisSec JSON as a private build artifact. Start in report-only mode. There is no dedicated Jenkins importer yet. |
+| Local terminal | Generate a report from a [repository, package or dependency inventory](docs/vulnerability-intelligence.md). |
+
+The browser reads reports locally. It does not scan URLs, post issues or apply
+patches. It does not authenticate reviewer-supplied test references or certify
+that a build is safe. [Proof-of-fix requirements](docs/vulnerability-intelligence.md#verify-fixes-for-a-build).
+
+## For organisations
+
+| Who | How it helps |
+| --- | --- |
+| Large companies | Give application and security teams the same prioritisation criteria. Route fixes to the owning team and compare builds without starting another scanner migration. |
+| Government departments and public organisations | Keep dependency evidence with the approved build and review process. Distinguish fixes supported by evidence from findings still open or outside the scan’s scope. |
+| Semi-government bodies, public-private operators and suppliers | Share a consistent, redacted evidence format across delivery teams while keeping raw reports and inventories under the organisation’s own access controls. |
+| Smaller teams | Start with a local scan and browser dashboard, then automate only when needed. |
+
+AegisSec does not provide accreditation, regulatory compliance, centrally
+enforced access controls, or an organisation-wide audit trail. Use approved
+runners and artifact storage, and review advisory lookups, data handling and
+retention before using it with sensitive projects.
+
+### Where we’re headed
+
+1. **Easier setup:** test a standalone, report-only Jenkins example and document
+   the same report format for other pipelines.
+2. **Stronger evidence:** capture which build and dependencies were scanned from
+   CI metadata; make missing, partial and incomparable data visibly different
+   from verified fixes.
+3. **Team rollups:** explore read-only summaries across projects, with clear
+   ownership, access controls and export boundaries before sharing across teams.
+
+The optional playbooks and local, governed harness support other defensive
+workflows. They are not live dashboard integrations.
 
 ## Problem registry
 
@@ -83,14 +122,9 @@ Every problem follows the same journey. The agent does the legwork, and you stay
 
 ## Built by
 
-**Yasin Mohammed Miah** (`@ymmiah`), Student of BCU, BSc Computing Top-Up (Hons). I'm a computing student building AI-native security tooling.
+**Yasin Mohammed Miah** ([@ymmiah](https://github.com/ymmiah)).
 
 [ymmiah.com](https://ymmiah.com) · [GitHub](https://github.com/ymmiah) · [LinkedIn](https://linkedin.com/in/ymmiah) · [Kaggle](https://kaggle.com/ymmiah)
-
-| Related project | |
-| --- | --- |
-| [GhostWires Mk.IV](https://github.com/ymmiah/GhostWires) | OSINT recon console that only uses public data, with an optional BYOK AI debrief. [Live demo](https://ghostwires.onrender.com/) |
-| [OpenSecGate](https://github.com/ymmiah/OpenSecGate) | Open-source CI/CD security gate using context-aware vulnerability prioritisation |
 
 More in [`docs/about.md`](docs/about.md).
 
@@ -123,7 +157,7 @@ It works with ChatGPT/OpenAI agents, Claude, Gemini, GitHub Copilot, Cursor and 
 
 ## How to use AegisSec
 
-AegisSec is used in three ways. Most teams start with the second and grow into the others.
+AegisSec supports several workflows. Most teams start with dependency scanning.
 
 | Way | You do | You get |
 | --- | --- | --- |
