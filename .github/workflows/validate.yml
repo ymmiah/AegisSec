@@ -40,6 +40,9 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Synthetic agent communication benchmark
+        run: python -m aegissec_agent.communication_benchmark --iterations 1
+
       - name: Repository validation
         run: |
           python scripts/aegissec.py validate
