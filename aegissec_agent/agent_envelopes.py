@@ -16,6 +16,8 @@ from dataclasses import dataclass, replace
 
 from .communication import CommunicationDecision, CommunicationGuard
 from .replay_store import SQLiteReplayStore
+from .identity_registry import IdentityRegistry
+from .postgres_replay import PostgresReplayStore
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", re.ASCII)
 _NONCE = re.compile(r"[0-9a-f]{32}", re.ASCII)
@@ -38,6 +40,7 @@ class AgentEnvelope:
     content_type: str
     payload: bytes
     signature: str = ""
+    key_id: str = ""
 
 
 def _valid_envelope(envelope):
@@ -46,6 +49,7 @@ def _valid_envelope(envelope):
         and all(_identifier(value) for value in (
             envelope.tenant, envelope.audience, envelope.sender, envelope.recipient
         ))
+        and (envelope.key_id == "" or _identifier(envelope.key_id))
         and isinstance(envelope.nonce, str)
         and _NONCE.fullmatch(envelope.nonce) is not None
         and type(envelope.issued_at) is int
@@ -65,6 +69,9 @@ def _signed_bytes(envelope):
         envelope.issued_at, envelope.content_type,
         hashlib.sha256(envelope.payload).hexdigest(),
     ]
+    if envelope.key_id:
+        fields[0] = "aegissec-agent-envelope-v2"
+        fields.append(envelope.key_id)
     return json.dumps(fields, ensure_ascii=True, separators=(",", ":")).encode("ascii")
 
 
@@ -91,7 +98,8 @@ class EnvelopeVerifier:
         self, guard: CommunicationGuard, *, tenant: str, audience: str,
         sender_keys: dict[str, bytes], max_age_seconds: int = 120,
         future_skew_seconds: int = 5, replay_capacity: int = 10000,
-        clock=time.time, replay_store: SQLiteReplayStore | None = None,
+        clock=time.time, replay_store: SQLiteReplayStore | PostgresReplayStore | None = None,
+        identity_registry: IdentityRegistry | None = None,
     ):
         if not _identifier(tenant) or not _identifier(audience):
             raise ValueError("Invalid tenant or audience")
@@ -112,11 +120,15 @@ class EnvelopeVerifier:
         self._tenant = tenant
         self._audience = audience
         self._keys = dict(sender_keys)
+        if identity_registry is not None and (not isinstance(identity_registry, IdentityRegistry)
+                or sender_keys or (identity_registry.tenant, identity_registry.audience) != (tenant, audience)):
+            raise ValueError("Managed identity requires a matching registry and no static keys")
+        self._identity_registry = identity_registry
         self._age = max_age_seconds
         self._skew = future_skew_seconds
         self._capacity = replay_capacity
         self._clock = clock
-        if replay_store is not None and not isinstance(replay_store, SQLiteReplayStore):
+        if replay_store is not None and not isinstance(replay_store, (SQLiteReplayStore, PostgresReplayStore)):
             raise ValueError("Invalid replay store")
         self._replay_store = replay_store
         self._lock = threading.Lock()
@@ -132,18 +144,6 @@ class EnvelopeVerifier:
         size = len(envelope.payload)
         if envelope.tenant != self._tenant or envelope.audience != self._audience:
             return blocked("WRONG_SECURITY_BOUNDARY", size)
-        key = self._keys.get(envelope.sender)
-        if key is None:
-            return blocked("UNKNOWN_SENDER", size)
-        if (
-            not isinstance(envelope.signature, str)
-            or _SIGNATURE.fullmatch(envelope.signature) is None
-            or not hmac.compare_digest(
-                envelope.signature,
-                hmac.new(key, _signed_bytes(envelope), hashlib.sha256).hexdigest(),
-            )
-        ):
-            return blocked("INVALID_SIGNATURE", size)
         with self._lock:
             try:
                 now = int(self._clock())
@@ -152,6 +152,27 @@ class EnvelopeVerifier:
             if now < 0 or (self._last_now is not None and now < self._last_now):
                 return blocked("CLOCK_ROLLBACK", size)
             self._last_now = now
+            if self._identity_registry is not None:
+                key, reason = self._identity_registry.lookup(
+                    tenant=envelope.tenant, audience=envelope.audience, sender=envelope.sender,
+                    key_id=envelope.key_id, issued_at=envelope.issued_at, now=now)
+                if reason is not None:
+                    return blocked(reason, size)
+            else:
+                if envelope.key_id:
+                    return blocked("MANAGED_CREDENTIAL_UNSUPPORTED", size)
+                key = self._keys.get(envelope.sender)
+                if key is None:
+                    return blocked("UNKNOWN_SENDER", size)
+            if (
+                not isinstance(envelope.signature, str)
+                or _SIGNATURE.fullmatch(envelope.signature) is None
+                or not hmac.compare_digest(
+                    envelope.signature,
+                    hmac.new(key, _signed_bytes(envelope), hashlib.sha256).hexdigest(),
+                )
+            ):
+                return blocked("INVALID_SIGNATURE", size)
             if envelope.issued_at > now + self._skew:
                 return blocked("FUTURE_MESSAGE", size)
             expiry = envelope.issued_at + self._age
