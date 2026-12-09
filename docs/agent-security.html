@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Agent Security Operations | AegisSec</title>
+<link rel="stylesheet" href="agent-security.css">
+<script src="agent-security.js" defer></script>
+</head>
+<body>
+<main>
+<header><p class="eyebrow">AEGISSEC / AGENT SECURITY</p><h1>Security operations</h1>
+<p>Investigate recorded agent communication alerts. Local report analysis, not a live connection.</p></header>
+<section class="panel" aria-labelledby="load-title">
+<h2 id="load-title">Load a redacted report</h2>
+<p>Reports stay in this browser. Use a synthetic demo or import a V5 JSON export (maximum 5 MB).</p>
+<div class="controls"><label for="file">Report file</label><input type="file" id="file" accept=".json,application/json">
+<button id="demo" type="button">Try synthetic demo</button></div>
+<p id="status" role="status" aria-live="polite">No report loaded.</p>
+</section>
+<section class="metrics" aria-label="Filtered alert summary">
+<div class="panel"><span>Recorded alerts</span><strong id="total">0</strong></div>
+<div class="panel"><span>Agent aliases</span><strong id="agents">0</strong></div>
+<div class="panel"><span>Replay and authentication alerts</span><strong id="auth">0</strong></div>
+<div class="panel"><span>Telemetry gaps</span><strong id="gaps">0</strong></div>
+</section>
+<section class="panel" aria-labelledby="investigate-title"><h2 id="investigate-title">Investigate events</h2>
+<div class="filters">
+<label>Protocol<select id="protocol"><option value="">All protocols</option><option value="mcp">MCP</option><option value="a2a">A2A</option></select></label>
+<label>Alert type<select id="code"><option value="">All alert types</option></select></label>
+<label>Agent alias<select id="agent"><option value="">All agents</option></select></label>
+</div>
+<div id="breakdown" aria-label="Alert counts by type"></div>
+<div class="table-wrap"><table><caption>Recorded alerts, newest first</caption><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Agent</th><th scope="col">Protocol</th><th scope="col">Alert</th><th scope="col">Threshold reached</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="controls"><button type="button" id="prev" disabled>Previous</button><span id="page">0 results</span><button type="button" id="next" disabled>Next</button><button type="button" id="download" disabled>Export filtered JSON</button></div>
+</section>
+<footer><p>Threshold alerts are indicators, not proof of an attack. Reports may be truncated, stale or incomplete. Never isolate a production agent solely from these alerts.</p><a href="index.html">AegisSec home</a> <a href="agent-soc-dashboard.md">Integration and limitations</a></footer>
+</main></body></html>
