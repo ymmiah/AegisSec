@@ -135,9 +135,12 @@ class EventStore:
             if observation.events or not isinstance(observation.reason, str) or observation.reason not in _GAPS:
                 return "INVALID_OBSERVATION"
             data.append(("TELEMETRY_GAP", 0, 0, 0, observation.reason))
-        if not data:
-            return "NO_EVENTS"
         try:
+            if not data:
+                with closing(self._connect()) as db:
+                    self._check(db)
+                    db.execute("SELECT id FROM events LIMIT 1").fetchone()
+                return "NO_EVENTS"
             now = self._now()
             endpoint = self._alias("endpoint", connection.endpoint)
             agent = self._alias("agent", connection.principal)

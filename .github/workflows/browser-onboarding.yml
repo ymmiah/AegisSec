@@ -6,6 +6,7 @@ on:
       - 'docs/**'
       - 'tests/browser_onboarding.py'
       - 'tests/browser_triage.py'
+      - 'tests/browser_agent_security.py'
       - '.github/workflows/browser-onboarding.yml'
   workflow_dispatch:
 
@@ -66,6 +67,11 @@ jobs:
                       raise RuntimeError("Local docs server did not start")
                   subprocess.run(
                       [sys.executable, "tests/browser_onboarding.py",
+                       "${{ matrix.engine }}", url],
+                      check=True,
+                  )
+                  subprocess.run(
+                      [sys.executable, "tests/browser_agent_security.py",
                        "${{ matrix.engine }}", url],
                       check=True,
                   )
