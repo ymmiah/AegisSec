@@ -128,6 +128,20 @@ Every problem follows the same journey. The agent does the legwork, and you stay
 
 More in [`docs/about.md`](docs/about.md).
 
+## Experimental agent communication security
+
+A separate, opt-in module for trusted host applications provides directed
+communication policy, signed envelopes, local durable replay protection,
+behavioural threshold alerts, redacted SOC reports, and human-approved
+communication holds. The [agent security dashboard](docs/agent-security.html)
+imports reports locally; it is not live network monitoring.
+
+See the [integration guide](docs/agent-security-integration.md) and run
+`python -m aegissec_agent.communication_benchmark --iterations 1` for
+synthetic policy-conformance evidence. This is not a Neuralese decoder or a
+production MCP/A2A gateway; native authentication, authorisation and
+deployment controls are still required. Dependency scanning is unchanged.
+
 ## Supporting depth
 
 <p>
