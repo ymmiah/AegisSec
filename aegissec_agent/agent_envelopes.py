@@ -1,7 +1,7 @@
 """Authenticated, transport-neutral envelopes for the communication guard.
 
 Keys are provisioned by the trusted host, never by the model. One verifier
-instance represents one tenant/audience and one process-local replay cache.
+instance represents one tenant/audience and a local or durable replay cache.
 The caller must enforce the decision before delivery.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, replace
 
 from .communication import CommunicationDecision, CommunicationGuard
+from .replay_store import SQLiteReplayStore
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", re.ASCII)
 _NONCE = re.compile(r"[0-9a-f]{32}", re.ASCII)
@@ -90,7 +91,7 @@ class EnvelopeVerifier:
         self, guard: CommunicationGuard, *, tenant: str, audience: str,
         sender_keys: dict[str, bytes], max_age_seconds: int = 120,
         future_skew_seconds: int = 5, replay_capacity: int = 10000,
-        clock=time.time,
+        clock=time.time, replay_store: SQLiteReplayStore | None = None,
     ):
         if not _identifier(tenant) or not _identifier(audience):
             raise ValueError("Invalid tenant or audience")
@@ -115,6 +116,9 @@ class EnvelopeVerifier:
         self._skew = future_skew_seconds
         self._capacity = replay_capacity
         self._clock = clock
+        if replay_store is not None and not isinstance(replay_store, SQLiteReplayStore):
+            raise ValueError("Invalid replay store")
+        self._replay_store = replay_store
         self._lock = threading.Lock()
         self._seen: dict[tuple[str, str], int] = {}
         self._last_now = None
@@ -153,15 +157,24 @@ class EnvelopeVerifier:
             expiry = envelope.issued_at + self._age
             if expiry < now:
                 return blocked("EXPIRED_MESSAGE", size)
-            nonce = (envelope.sender, envelope.nonce)
-            self._seen = {item: end for item, end in self._seen.items() if end >= now}
-            if nonce in self._seen:
-                return blocked("REPLAY_DETECTED", size)
-            if len(self._seen) >= self._capacity:
-                return blocked("REPLAY_CACHE_FULL", size)
-            # Reserve atomically before returning any decision. Never evict a
-            # still-valid nonce merely to accommodate new traffic.
-            self._seen[nonce] = expiry
+            if self._replay_store is not None:
+                reason = self._replay_store.reserve(
+                    tenant=envelope.tenant, audience=envelope.audience,
+                    sender=envelope.sender, nonce=envelope.nonce,
+                    issued_at=envelope.issued_at, now=now, capacity=self._capacity,
+                )
+                if reason is not None:
+                    return blocked(reason, size)
+            else:
+                nonce = (envelope.sender, envelope.nonce)
+                self._seen = {item: end for item, end in self._seen.items() if end >= now}
+                if nonce in self._seen:
+                    return blocked("REPLAY_DETECTED", size)
+                if len(self._seen) >= self._capacity:
+                    return blocked("REPLAY_CACHE_FULL", size)
+                # Reserve atomically before returning any decision. Never evict a
+                # still-valid nonce merely to accommodate new traffic.
+                self._seen[nonce] = expiry
         return self._guard.evaluate(
             envelope.sender, envelope.recipient, envelope.payload,
             content_type=envelope.content_type, sensitive_action=sensitive_action,
