@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from .communication import CommunicationDecision, CommunicationGuard
 from .replay_store import SQLiteReplayStore
 from .identity_registry import IdentityRegistry
+from .shared_identity import SharedIdentityRegistry
 from .postgres_replay import PostgresReplayStore
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", re.ASCII)
@@ -99,7 +100,7 @@ class EnvelopeVerifier:
         sender_keys: dict[str, bytes], max_age_seconds: int = 120,
         future_skew_seconds: int = 5, replay_capacity: int = 10000,
         clock=time.time, replay_store: SQLiteReplayStore | PostgresReplayStore | None = None,
-        identity_registry: IdentityRegistry | None = None,
+        identity_registry: IdentityRegistry | SharedIdentityRegistry | None = None,
     ):
         if not _identifier(tenant) or not _identifier(audience):
             raise ValueError("Invalid tenant or audience")
@@ -120,7 +121,7 @@ class EnvelopeVerifier:
         self._tenant = tenant
         self._audience = audience
         self._keys = dict(sender_keys)
-        if identity_registry is not None and (not isinstance(identity_registry, IdentityRegistry)
+        if identity_registry is not None and (not isinstance(identity_registry, (IdentityRegistry, SharedIdentityRegistry))
                 or sender_keys or (identity_registry.tenant, identity_registry.audience) != (tenant, audience)):
             raise ValueError("Managed identity requires a matching registry and no static keys")
         self._identity_registry = identity_registry
