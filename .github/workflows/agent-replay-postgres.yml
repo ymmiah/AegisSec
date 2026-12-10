@@ -11,6 +11,7 @@ on:
       - 'tests/postgres_delivery_integration.py'
       - 'tests/postgres_receiver_integration.py'
       - 'tests/postgres_handoff_integration.py'
+      - 'tests/postgres_reconciliation_integration.py'
       - '.github/workflows/agent-replay-postgres.yml'
   workflow_dispatch:
 permissions:
@@ -50,3 +51,4 @@ jobs:
           python -m unittest discover -s tests -p postgres_delivery_integration.py -v
           python -m unittest discover -s tests -p postgres_receiver_integration.py -v
           python -m unittest discover -s tests -p postgres_handoff_integration.py -v
+          python -m unittest discover -s tests -p postgres_reconciliation_integration.py -v
