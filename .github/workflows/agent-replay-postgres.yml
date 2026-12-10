@@ -12,6 +12,7 @@ on:
       - 'tests/postgres_receiver_integration.py'
       - 'tests/postgres_handoff_integration.py'
       - 'tests/postgres_reconciliation_integration.py'
+      - 'tests/postgres_operations_integration.py'
       - '.github/workflows/agent-replay-postgres.yml'
   workflow_dispatch:
 permissions:
@@ -52,3 +53,13 @@ jobs:
           python -m unittest discover -s tests -p postgres_receiver_integration.py -v
           python -m unittest discover -s tests -p postgres_handoff_integration.py -v
           python -m unittest discover -s tests -p postgres_reconciliation_integration.py -v
+          python -m unittest discover -s tests -p postgres_operations_integration.py -v
+  operations-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -f examples/agent-security/operations.Dockerfile -t aegissec-operations:ci .
+      - run: docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges aegissec-operations:ci --help
