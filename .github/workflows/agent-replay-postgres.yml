@@ -8,6 +8,7 @@ on:
       - 'tests/postgres_containment_integration.py'
       - 'tests/postgres_policy_integration.py'
       - 'tests/postgres_identity_integration.py'
+      - 'tests/postgres_delivery_integration.py'
       - '.github/workflows/agent-replay-postgres.yml'
   workflow_dispatch:
 permissions:
@@ -44,3 +45,4 @@ jobs:
           python -m unittest discover -s tests -p postgres_containment_integration.py -v
           python -m unittest discover -s tests -p postgres_policy_integration.py -v
           python -m unittest discover -s tests -p postgres_identity_integration.py -v
+          python -m unittest discover -s tests -p postgres_delivery_integration.py -v
