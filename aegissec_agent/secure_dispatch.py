@@ -13,6 +13,7 @@ from typing import Callable
 from .agent_envelopes import AgentEnvelope
 from .behaviour_monitor import BehaviourMonitor, MonitoredTransport
 from .communication import CommunicationDecision
+from .delivery_ledger import DeliveryLedger
 from .incident_containment import ContainmentStore, ContainmentTransport, ResponsePlan
 from .soc_events import EventStore
 from .transport_security import AuthenticatedConnection, TransportGuard
@@ -42,6 +43,7 @@ class SecureDispatch:
         authorise: Callable[[AuthenticatedConnection, AgentEnvelope], bool],
         classify_sensitive: Callable[[AuthenticatedConnection, AgentEnvelope], bool],
         deliver: Callable[[AuthenticatedConnection, bytes, str], bool],
+        delivery_ledger: DeliveryLedger | None = None,
     ):
         if containment.tenant != events.tenant:
             raise ValueError("Storage tenant mismatch")
@@ -53,6 +55,10 @@ class SecureDispatch:
         self._authorise = authorise
         self._classify = classify_sensitive
         self._deliver = deliver
+        if delivery_ledger is not None and (not isinstance(delivery_ledger, DeliveryLedger)
+                or delivery_ledger.tenant != events.tenant):
+            raise ValueError("Delivery ledger boundary mismatch")
+        self._delivery_ledger = delivery_ledger
         self._lock = Lock()
 
     def apply_approved_response(self, plan: ResponsePlan) -> str:
@@ -95,6 +101,13 @@ class SecureDispatch:
                 return refused("MANDATORY_TELEMETRY_UNAVAILABLE", storage)
             if storage not in ("STORED", "NO_EVENTS"):
                 return refused("MANDATORY_EVENT_STORAGE_UNAVAILABLE", storage)
+            if self._delivery_ledger is not None:
+                status = self._delivery_ledger.deliver(connection, envelope, self._deliver)
+                if status == "CONFIRMED":
+                    return DispatchResult(True, "ALLOW", "DELIVERED", storage)
+                if status == "UNCONFIRMED":
+                    return DispatchResult(False, "REVIEW", "DELIVERY_UNCONFIRMED", storage)
+                return refused("DELIVERY_LEDGER_" + status, storage)
             try:
                 confirmed = self._deliver(connection, envelope.payload, envelope.content_type) is True
             except Exception:
