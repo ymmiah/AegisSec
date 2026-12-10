@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'aegissec_agent/**'
+      - 'aegissec_vuln/**'
+      - 'requirements.txt'
+      - 'MANIFEST.sha256'
       - 'examples/agent-security/**'
       - 'tests/postgres_replay_integration.py'
       - 'tests/postgres_containment_integration.py'
@@ -62,4 +65,11 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build -f examples/agent-security/operations.Dockerfile -t aegissec-operations:ci .
-      - run: docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges aegissec-operations:ci --help
+      - name: Smoke test operations CLI as non-root
+        run: docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges aegissec-operations:ci --help
+      - name: Verify packaged migrations and runtime imports
+        run: >-
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges
+          --entrypoint python aegissec-operations:ci -c
+          'import os, psycopg; from aegissec_agent.operations import migration_plan;
+          assert os.geteuid() == 10001; assert len(migration_plan()) == 7'
