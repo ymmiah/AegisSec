@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'aegissec_agent/**'
+      - 'aegissec_vuln/**'
+      - 'requirements.txt'
+      - 'MANIFEST.sha256'
       - 'examples/agent-security/**'
       - 'tests/postgres_replay_integration.py'
       - 'tests/postgres_containment_integration.py'
@@ -12,6 +15,7 @@ on:
       - 'tests/postgres_receiver_integration.py'
       - 'tests/postgres_handoff_integration.py'
       - 'tests/postgres_reconciliation_integration.py'
+      - 'tests/postgres_operations_integration.py'
       - '.github/workflows/agent-replay-postgres.yml'
   workflow_dispatch:
 permissions:
@@ -52,3 +56,20 @@ jobs:
           python -m unittest discover -s tests -p postgres_receiver_integration.py -v
           python -m unittest discover -s tests -p postgres_handoff_integration.py -v
           python -m unittest discover -s tests -p postgres_reconciliation_integration.py -v
+          python -m unittest discover -s tests -p postgres_operations_integration.py -v
+  operations-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -f examples/agent-security/operations.Dockerfile -t aegissec-operations:ci .
+      - name: Smoke test operations CLI as non-root
+        run: docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges aegissec-operations:ci --help
+      - name: Verify packaged migrations and runtime imports
+        run: >-
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges
+          --entrypoint python aegissec-operations:ci -c
+          'import os, psycopg; from aegissec_agent.operations import migration_plan;
+          assert os.geteuid() == 10001; assert len(migration_plan()) == 7'

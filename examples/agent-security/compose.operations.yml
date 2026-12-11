@@ -1,0 +1,30 @@
+# One-shot probe for an existing approved database. No DB or gateway exposed.
+# Run from repository root: docker compose -f examples/agent-security/compose.operations.yml run --rm readiness
+services:
+  readiness:
+    build:
+      context: ../..
+      dockerfile: examples/agent-security/operations.Dockerfile
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 256m
+    command:
+      - --dsn-file
+      - /run/secrets/readiness_dsn
+      - readiness
+      - --tenant
+      - ${AEGISSEC_TENANT:?Set approved tenant}
+      - --audience
+      - ${AEGISSEC_AUDIENCE:?Set approved audience}
+    secrets:
+      - readiness_dsn
+      - database_ca
+secrets:
+  readiness_dsn:
+    file: ${AEGISSEC_READINESS_DSN_FILE:?Set private DSN file path}
+  database_ca:
+    file: ${AEGISSEC_DATABASE_CA_FILE:?Set trusted database CA file path}
